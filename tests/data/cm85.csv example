@@ -1,0 +1,2 @@
+description,bin,modelo,fecha_emision,expected_status
+tarjetas emitidas visa clasica,423216,VISA CLASICA,2025/09/17,success

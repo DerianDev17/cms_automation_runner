@@ -1,0 +1,7 @@
+s                                                                        [100%]
+- Generated html report: file:///C:/Users/dnazareno/Documents/AutomatizacionQA_Web/cms_automation/evidencias/20260526_161125/CM14/pytest_report.html -
+=========================== short test summary info ===========================
+SKIPPED [1] utils\test_data.py:133: Datos de prueba no disponibles: Ninguna tarjeta CM14 fue procesada exitosamente. 4281502050002267: Frame.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator("input[value='Imprimir']")
+1 skipped in 57.89s

@@ -1,0 +1,94 @@
+"""Tests unitarios para el StepParser."""
+
+import pytest
+from cms_automation.runner_app.step_parser import parse_description, parse_to_dict
+
+
+def test_parse_empty():
+    assert parse_description("") == []
+    assert parse_description("   ") == []
+
+
+def test_parse_fill_card():
+    steps = parse_description("1. Ingresar tarjeta 4232160000000001", "CM14")
+    assert len(steps) == 1
+    assert steps[0].action == "fill"
+    assert steps[0].value == "4232160000000001"
+
+
+def test_parse_click_buscar():
+    steps = parse_description("2. Hacer clic en Buscar", "CM14")
+    assert len(steps) == 1
+    assert steps[0].action == "click"
+    assert steps[0].retry_on_blur is True
+
+
+def test_parse_click_imprimir():
+    steps = parse_description("3. Hacer clic en Imprimir", "CM14")
+    assert len(steps) == 1
+    assert steps[0].action == "click"
+    assert steps[0].retry_on_blur is True
+
+
+def test_parse_full_flow():
+    desc = """1. Ingresar al modulo CM14
+2. Ingresar tarjeta 4232160000000001
+3. Hacer clic en Buscar
+4. Hacer clic en Imprimir
+5. Validar que se muestre la trazabilidad"""
+    steps = parse_description(desc, "CM14")
+    assert len(steps) == 5
+    assert steps[0].action == "navigate"
+    assert steps[1].action == "fill"
+    assert steps[2].action == "click"
+    assert steps[3].action == "click"
+    assert steps[4].action == "assert"
+
+
+def test_parse_select():
+    steps = parse_description("Seleccionar la opcion Oficina Origen", "CM60")
+    assert steps[0].action == "select"
+
+
+def test_parse_wait():
+    steps = parse_description("Esperar 5 segundos")
+    assert steps[0].action == "wait"
+    assert steps[0].value == "5000"
+
+
+def test_parse_fill_cedula():
+    steps = parse_description("Digitar cedula 1712345678", "CM01")
+    assert steps[0].action == "fill"
+    assert steps[0].value == "1712345678"
+
+
+def test_parse_to_dict():
+    desc = "1. Ingresar tarjeta 4232160000000001\n2. Hacer clic en Buscar"
+    result = parse_to_dict(desc, "CM14")
+    assert len(result) == 2
+    assert result[0]["action"] == "fill"
+    assert result[0]["value"] == "4232160000000001"
+    assert result[1]["action"] == "click"
+    assert result[1]["retry_on_blur"] is True
+
+
+def test_parse_fill_credit_card_in_text():
+    steps = parse_description("Poner en el campo el numero 4111111111111111", "CM14")
+    assert steps[0].action == "fill"
+    assert steps[0].value == "4111111111111111"
+
+
+def test_parse_click_aceptar():
+    steps = parse_description("Presionar Aceptar", "CM04")
+    assert steps[0].action == "click"
+
+
+def test_parse_validate_resultados():
+    steps = parse_description("Validar que muestre resultados en la tabla", "CM60")
+    assert steps[0].action == "assert"
+
+
+def test_parse_single_line():
+    steps = parse_description("Hacer clic en Buscar")
+    assert len(steps) == 1
+    assert steps[0].action == "click"

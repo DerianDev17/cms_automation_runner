@@ -1,0 +1,182 @@
+from pathlib import Path
+
+from playwright.sync_api import TimeoutError as PWTimeout
+
+from cms_automation.pages.base_webforms_page import BaseWebFormsPage
+from cms_automation.utils.selectors import CommonSelectors
+
+
+class _FakeLocator:
+    def __init__(self, selector, calls):
+        self.selector = selector
+        self.calls = calls
+
+    def click(self):
+        self.calls.append(("click", self.selector))
+
+    def wait_for(self, state, timeout):
+        self.calls.append(("wait_for", self.selector, state, timeout))
+
+    def count(self):
+        return 0
+
+
+class _FakeFrame:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def wait_for_selector(self, selector, timeout):
+        self.calls.append(("frame_wait_for_selector", selector, timeout))
+
+    def locator(self, selector):
+        self.calls.append(("frame_locator", selector))
+        return _FakeLocator(selector, self.calls)
+
+
+class _FakeIframe:
+    def __init__(self, frame):
+        self._frame = frame
+
+    def content_frame(self):
+        return self._frame
+
+
+class _FakePage:
+    def __init__(self):
+        self.calls = []
+        self.frame = _FakeFrame(self.calls)
+
+    def wait_for_selector(self, selector, timeout):
+        self.calls.append(("page_wait_for_selector", selector, timeout))
+        return _FakeIframe(self.frame)
+
+    def screenshot(self, path, full_page):
+        Path(path).write_bytes(b"fake")
+
+
+class _FakePopup:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def wait_for_load_state(self, state):
+        self.calls.append(("popup_wait_for_load_state", state))
+
+    def wait_for_timeout(self, timeout):
+        self.calls.append(("popup_wait_for_timeout", timeout))
+
+    def screenshot(self, path, full_page):
+        self.calls.append(("popup_screenshot", path, full_page))
+        Path(path).write_bytes(b"popup")
+
+    def close(self):
+        self.calls.append(("popup_close",))
+
+
+class _PopupInfo:
+    def __init__(self, popup):
+        self.value = popup
+
+
+class _ExpectPopup:
+    def __init__(self, calls, *, raise_timeout=False):
+        self.calls = calls
+        self.raise_timeout = raise_timeout
+        self.popup = _FakePopup(calls)
+        self.info = _PopupInfo(self.popup)
+
+    def __enter__(self):
+        self.calls.append(("expect_popup_enter",))
+        return self.info
+
+    def __exit__(self, exc_type, exc, tb):
+        self.calls.append(("expect_popup_exit",))
+        if self.raise_timeout:
+            raise PWTimeout("no popup")
+        return False
+
+
+class _FakePageWithPopup(_FakePage):
+    def __init__(self, *, raise_timeout=False):
+        super().__init__()
+        self.raise_timeout = raise_timeout
+
+    def expect_popup(self, timeout):
+        self.calls.append(("expect_popup", timeout))
+        return _ExpectPopup(self.calls, raise_timeout=self.raise_timeout)
+
+    def bring_to_front(self):
+        self.calls.append(("bring_to_front",))
+
+
+class _FakeClickTarget:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def click(self):
+        self.calls.append(("target_click",))
+
+
+def test_get_module_frame_waits_for_iframe_and_ready_selector():
+    page = _FakePage()
+    helper = BaseWebFormsPage(page)
+
+    frame = helper.get_module_frame("WS02", "#ctl00_maincontent_BtnConsultar")
+
+    assert frame is page.frame
+    assert ("page_wait_for_selector", "iframe[name='iframe_WS02']", 30_000) in page.calls
+    assert ("frame_wait_for_selector", "#ctl00_maincontent_BtnConsultar", 30_000) in page.calls
+
+
+def test_click_submit_uses_webforms_submit_selector_by_value():
+    page = _FakePage()
+    helper = BaseWebFormsPage(page)
+    frame = page.frame
+
+    helper.click_submit(frame, value="Consultar")
+
+    assert ("frame_locator", "input[type='submit'][value='Consultar']") in page.calls
+    assert ("click", "input[type='submit'][value='Consultar']") in page.calls
+
+
+def test_common_selectors_include_webforms_submit_controls():
+    assert "#ctl00_maincontent_BtnConsultar" in CommonSelectors.BTN_CONSULTAR
+    assert "input[type='submit'][value='Aceptar']" == CommonSelectors.INPUT_SUBMIT_ACEPTAR
+    assert "Ha ocurrido un error" in CommonSelectors.ERROR_BANNER
+
+
+def test_click_and_capture_popup_saves_report_and_returns_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    page = _FakePageWithPopup()
+    helper = BaseWebFormsPage(page)
+
+    path = helper.click_and_capture_popup(
+        _FakeClickTarget(page.calls),
+        "CM07",
+        "reporte",
+        timeout=123,
+    )
+
+    assert Path(path).exists()
+    assert "cm07_reporte_" in path
+    assert ("expect_popup", 123) in page.calls
+    assert ("target_click",) in page.calls
+    assert ("popup_wait_for_load_state", "load") in page.calls
+    assert ("popup_close",) in page.calls
+    assert ("bring_to_front",) in page.calls
+
+
+def test_click_and_capture_popup_can_be_optional(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    page = _FakePageWithPopup(raise_timeout=True)
+    helper = BaseWebFormsPage(page)
+
+    path = helper.click_and_capture_popup(
+        _FakeClickTarget(page.calls),
+        "CM03",
+        "reporte",
+        timeout=123,
+        optional=True,
+    )
+
+    assert path is None
+    assert ("target_click",) in page.calls

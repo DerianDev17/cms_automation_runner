@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+
+interface Validation {
+  code: string;
+  name: string;
+  description: string;
+  steps: string[];
+  expected_result: string;
+}
+
+export default function ValidationsPage() {
+  const [validations, setValidations] = useState<Validation[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Record<string, boolean[]>>({});
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/validations')
+      .then((r) => r.json())
+      .then((data) => {
+        setValidations(data);
+        setLoading(false);
+        const saved = localStorage.getItem('cms_validations_checked');
+        if (saved) setChecked(JSON.parse(saved));
+      });
+  }, []);
+
+  const toggleStep = (code: string, stepIndex: number, total: number) => {
+    setChecked((prev) => {
+      const current = prev[code] || Array(total).fill(false);
+      const next = [...current];
+      next[stepIndex] = !next[stepIndex];
+      const updated = { ...prev, [code]: next };
+      localStorage.setItem('cms_validations_checked', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const getProgress = (code: string, total: number): number => {
+    const steps = checked[code] || [];
+    const done = steps.filter(Boolean).length;
+    return total > 0 ? Math.round((done / total) * 100) : 0;
+  };
+
+  const resetModule = (code: string) => {
+    setChecked((prev) => {
+      const updated = { ...prev };
+      delete updated[code];
+      localStorage.setItem('cms_validations_checked', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const sel = validations.find((v) => v.code === selected);
+
+  if (loading) return <div className="animate-pulse text-[var(--color-accent)] text-lg font-mono p-8">Cargando validaciones...</div>;
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <h2 className="text-2xl font-bold">Validaciones - Manual CMS</h2>
+        <p className="text-sm text-[var(--color-text-secondary)] mt-1">
+          Pasos de validacion extraidos del manual. Marca cada paso al ejecutar para llevar control de cobertura.
+        </p>
+      </header>
+
+      <div className="flex gap-4">
+        <div className="w-64 flex-shrink-0 space-y-1">
+          {validations.map((v) => {
+            const pct = getProgress(v.code, v.steps.length);
+            return (
+              <button
+                key={v.code}
+                onClick={() => setSelected(v.code)}
+                className={`w-full text-left px-3 py-2 rounded text-xs transition-all flex items-center justify-between ${
+                  selected === v.code
+                    ? 'bg-[var(--color-accent)]/10 text-[var(--color-accent)] border border-[var(--color-accent-dim)]'
+                    : pct === 100
+                    ? 'bg-[var(--color-accent)]/5 text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:border-[var(--color-accent-dim)]'
+                    : 'bg-[var(--color-bg-secondary)] text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:border-[var(--color-text-muted)]'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className={`font-mono font-bold text-[11px] ${pct === 100 ? 'text-[var(--color-accent)]' : ''}`}>{v.code}</span>
+                  <span className="truncate">{v.name}</span>
+                </div>
+                {pct > 0 && (
+                  <span className={`text-[10px] font-mono ${pct === 100 ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'}`}>
+                    {pct}%
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1">
+          {sel ? (
+            <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-6 space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-sm font-mono font-bold text-[var(--color-accent)] bg-[var(--color-accent)]/10 px-2 py-0.5 rounded">{sel.code}</span>
+                    <h3 className="text-lg font-bold">{sel.name}</h3>
+                  </div>
+                  <p className="text-sm text-[var(--color-text-secondary)]">{sel.description}</p>
+                </div>
+                <button
+                  onClick={() => resetModule(sel.code)}
+                  className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-danger)] font-mono px-2 py-1"
+                >
+                  LIMPIAR
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="h-2 flex-1 bg-[var(--color-bg-tertiary)] rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${getProgress(sel.code, sel.steps.length)}%`,
+                      backgroundColor: getProgress(sel.code, sel.steps.length) === 100 ? 'var(--color-accent)' : 'var(--color-info)',
+                    }}
+                  />
+                </div>
+                <span className="text-xs font-mono text-[var(--color-text-muted)]">
+                  {getProgress(sel.code, sel.steps.length)}%
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider font-mono">Pasos de validacion</span>
+                {sel.steps.map((step, i) => {
+                  const isChecked = (checked[sel.code] || [])[i] || false;
+                  return (
+                    <label
+                      key={i}
+                      className={`flex items-start gap-3 p-3 rounded-md cursor-pointer transition-all border ${
+                        isChecked
+                          ? 'bg-[var(--color-accent)]/5 border-[var(--color-accent-dim)]'
+                          : 'bg-[var(--color-bg-tertiary)]/50 border-transparent hover:bg-[var(--color-bg-tertiary)]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleStep(sel.code, i, sel.steps.length)}
+                        className="mt-0.5 accent-[var(--color-accent)] w-4 h-4"
+                      />
+                      <div className="flex-1">
+                        <span className={`text-sm block ${isChecked ? 'text-[var(--color-accent)] line-through' : 'text-[var(--color-text-primary)]'}`}>
+                          {i + 1}. {step}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-[var(--color-border)] pt-4">
+                <span className="text-[10px] text-[var(--color-accent-dim)] uppercase tracking-wider font-mono">Resultado esperado</span>
+                <p className="text-sm text-[var(--color-accent)] mt-2 font-medium">{sel.expected_result}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-12 text-center">
+              <div className="text-3xl opacity-20 mb-3">✓</div>
+              <p className="text-[var(--color-text-muted)] text-sm">Selecciona un modulo para ver sus pasos de validacion</p>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1">Los pasos estan basados en el manual CMS GUIA.pdf</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

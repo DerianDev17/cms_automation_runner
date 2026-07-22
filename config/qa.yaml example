@@ -1,0 +1,10 @@
+base_url: "https://atmfrontqa2.coonecta.com.ec/ExtremeWebTs"
+timeout: 30000  # milisegundos
+ignore_https_errors: true
+users:
+  admin:
+    username: ""  # usuario del CMS
+    password: ""  # contraseña del CMS
+    office: "0001"  # oficina del CMS
+    module: ""  # modulo opcional del login
+# Configura otras variables específicas del entorno QA según sea necesario
