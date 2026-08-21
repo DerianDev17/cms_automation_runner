@@ -1,29 +1,66 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg-primary: #0a0e14;
-  --color-bg-secondary: #141b22;
-  --color-bg-tertiary: #1c2330;
-  --color-bg-hover: #252d3a;
-  --color-surface: #161c26;
-  --color-border: #2a3344;
-  --color-text-primary: #e6edf3;
-  --color-text-secondary: #8b949e;
-  --color-text-muted: #5c6670;
-  --color-accent: #00e5a0;
-  --color-accent-dim: #00a375;
+  --color-bg-primary: #070b10;
+  --color-bg-secondary: #111820;
+  --color-bg-tertiary: #19232d;
+  --color-bg-hover: #202c38;
+  --color-surface: #131b24;
+  --color-border: #273644;
+  --color-text-primary: #edf5f2;
+  --color-text-secondary: #9aa9b2;
+  --color-text-muted: #657581;
+  --color-accent: #30e0a4;
+  --color-accent-dim: #18a979;
   --color-danger: #ff6b6b;
   --color-warning: #ffd93d;
-  --color-info: #58a6ff;
-  --font-display: 'Inter', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --color-info: #69aef8;
+  --font-display: 'Bahnschrift', 'Aptos', 'Segoe UI Variable', sans-serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', monospace;
+}
+
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
 
 body {
   background: var(--color-bg-primary);
+  background-image:
+    linear-gradient(rgba(48, 224, 164, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(48, 224, 164, 0.018) 1px, transparent 1px),
+    radial-gradient(circle at 82% 3%, rgba(33, 118, 95, 0.12), transparent 30rem);
+  background-size: 40px 40px, 40px 40px, auto;
+  background-attachment: fixed;
   color: var(--color-text-primary);
   font-family: var(--font-display);
   margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(48, 224, 164, 0.24);
+  color: var(--color-text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
 }
 
 ::-webkit-scrollbar {
@@ -37,4 +74,15 @@ body {
 ::-webkit-scrollbar-thumb {
   background: var(--color-border);
   border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

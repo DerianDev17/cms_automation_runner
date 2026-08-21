@@ -1,4 +1,6 @@
 import { NavLink } from 'react-router-dom';
+import type { ApiHealthState } from '../../hooks/useApiHealth';
+import ApiStatus from './ApiStatus';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: '◆' },
@@ -10,41 +12,43 @@ const navItems = [
   { to: '/validations', label: 'Validaciones', icon: '✓' },
 ];
 
-export default function Sidebar() {
+interface SidebarProps {
+  apiHealth: ApiHealthState;
+}
+
+export default function Sidebar({ apiHealth }: SidebarProps) {
   return (
-    <aside className="w-56 h-screen fixed left-0 top-0 flex flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-secondary)] z-50">
-      <div className="px-5 py-6 border-b border-[var(--color-border)]">
-        <h1 className="text-sm font-bold tracking-[0.25em] uppercase text-[var(--color-accent)] font-mono">
+    <aside className="fixed inset-x-0 bottom-0 z-50 flex h-[4.75rem] flex-col border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)]/96 shadow-[0_-16px_40px_rgba(0,0,0,0.28)] backdrop-blur-xl lg:inset-y-0 lg:left-0 lg:right-auto lg:h-screen lg:w-64 lg:border-r lg:border-t-0 lg:shadow-none">
+      <div className="hidden border-b border-[var(--color-border)] px-6 py-7 lg:block">
+        <h1 className="font-mono text-sm font-bold uppercase tracking-[0.27em] text-[var(--color-accent)]">
           CMS Runner
         </h1>
-        <span className="text-[10px] text-[var(--color-text-muted)] tracking-wider block mt-0.5">
-          v2.0
-        </span>
+        <div className="mt-2 flex items-center justify-between text-[9px] uppercase tracking-[0.16em] text-[var(--color-text-muted)]">
+          <span>Control QA</span>
+          <span>{apiHealth.version ? `v${apiHealth.version}` : 'v—'}</span>
+        </div>
       </div>
-      <nav className="flex-1 py-4 px-3 space-y-1">
+      <nav className="flex flex-1 items-stretch gap-1 overflow-x-auto px-2 py-2 lg:block lg:space-y-1 lg:overflow-visible lg:px-3 lg:py-5" aria-label="Navegacion principal">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.to === '/'}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-all duration-150 ${
+              `flex min-w-[4.6rem] flex-1 flex-col items-center justify-center gap-1 rounded-md px-2 py-2 text-[10px] transition-all duration-150 lg:min-w-0 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:py-2.5 lg:text-sm ${
                 isActive
-                  ? 'bg-[var(--color-bg-tertiary)] text-[var(--color-accent)] font-semibold shadow-[inset_0_0_0_1px_var(--color-border)]'
+                  ? 'bg-[var(--color-bg-tertiary)] font-semibold text-[var(--color-accent)] shadow-[inset_0_0_0_1px_var(--color-border)]'
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]'
               }`
             }
           >
-            <span className="text-xs w-5 text-center">{item.icon}</span>
-            {item.label}
+            <span className="w-5 text-center text-xs" aria-hidden="true">{item.icon}</span>
+            <span className="whitespace-nowrap">{item.label}</span>
           </NavLink>
         ))}
       </nav>
-      <div className="px-5 py-4 border-t border-[var(--color-border)]">
-        <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
-          <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] animate-pulse" />
-          API conectada
-        </div>
+      <div className="hidden border-t border-[var(--color-border)] px-6 py-5 lg:block">
+        <ApiStatus connection={apiHealth.connection} onRetry={apiHealth.refresh} />
       </div>
     </aside>
   );

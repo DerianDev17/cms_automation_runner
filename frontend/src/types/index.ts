@@ -7,6 +7,11 @@ export interface ModuleInfo {
   required_data: string;
 }
 
+export interface HealthResponse {
+  status: string;
+  version: string;
+}
+
 export interface FlowInfo {
   id: string;
   name: string;
