@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import type { ModuleInfo } from '../types';
 
@@ -42,11 +43,14 @@ export default function ModulesPage() {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {catModules.map((mod) => (
-                <div
+                <Link
                   key={mod.code}
-                  className={`border rounded-lg p-4 transition-all ${
+                  to={`/modules/${mod.code}`}
+                  data-testid={`module-card-${mod.code}`}
+                  aria-label={`Abrir ${mod.code}: ${mod.name}`}
+                  className={`group border rounded-lg p-4 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] ${
                     mod.implemented
-                      ? 'bg-[var(--color-bg-secondary)] border-[var(--color-border)] hover:border-[var(--color-accent-dim)]'
+                      ? 'bg-[var(--color-bg-secondary)] border-[var(--color-border)] hover:border-[var(--color-accent-dim)] hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgba(0,229,160,0.06)]'
                       : 'bg-[var(--color-bg-secondary)] border-[var(--color-border)] opacity-60'
                   }`}
                 >
@@ -63,8 +67,13 @@ export default function ModulesPage() {
                     }`} />
                   </div>
                   <h4 className="text-sm font-medium text-[var(--color-text-primary)]">{mod.name}</h4>
-                  <span className="text-[10px] text-[var(--color-text-muted)] mt-1 block">{mod.type}</span>
-                </div>
+                  <div className="flex items-center justify-between mt-3 pt-3 border-t border-[var(--color-border)]/70">
+                    <span className="text-[10px] text-[var(--color-text-muted)]">{mod.type}</span>
+                    <span className="text-[10px] font-mono text-[var(--color-accent-dim)] transition-transform group-hover:translate-x-0.5">
+                      EJECUTAR CASOS →
+                    </span>
+                  </div>
+                </Link>
               ))}
             </div>
           </section>

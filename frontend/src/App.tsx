@@ -3,6 +3,7 @@ import Layout from './components/layout/Layout';
 import Dashboard from './pages/Dashboard';
 import FlowsPage from './pages/FlowsPage';
 import ModulesPage from './pages/ModulesPage';
+import ModuleRunnerPage from './pages/ModuleRunnerPage';
 import ExcelRunnerPage from './pages/ExcelRunnerPage';
 import HistoryPage from './pages/HistoryPage';
 import EvidencePage from './pages/EvidencePage';
@@ -17,6 +18,7 @@ export default function App() {
           <Route path="flows" element={<FlowsPage />} />
           <Route path="flows/:flowId" element={<FlowsPage />} />
           <Route path="modules" element={<ModulesPage />} />
+          <Route path="modules/:moduleCode" element={<ModuleRunnerPage />} />
           <Route path="excel" element={<ExcelRunnerPage />} />
           <Route path="history" element={<HistoryPage />} />
           <Route path="evidence" element={<EvidencePage />} />

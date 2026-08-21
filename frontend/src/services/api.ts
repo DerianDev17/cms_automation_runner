@@ -9,6 +9,7 @@ import type {
   ExecutionRequest,
   ExecutionResult,
   FlowInfo,
+  ModuleCasesResponse,
   ModuleInfo,
   ParsedStep,
   ParseStepsResponse,
@@ -65,7 +66,8 @@ export function getErrorMessage(error: unknown): string {
 export const api = {
   modules: {
     list: (category?: string) => get<ModuleInfo[]>(`/api/modules${category ? `?category=${encodeURIComponent(category)}` : ''}`),
-    get: (code: string) => get<ModuleInfo>(`/api/modules/${code}`),
+    get: (code: string) => get<ModuleInfo>(`/api/modules/${encodeURIComponent(code)}`),
+    cases: (code: string) => get<ModuleCasesResponse>(`/api/modules/${encodeURIComponent(code)}/cases`),
   },
   flows: {
     list: () => get<FlowInfo[]>('/api/flows'),

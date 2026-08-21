@@ -56,6 +56,7 @@ export interface Credentials {
 export interface ExecutionRequest {
   module_code: string;
   credentials: Credentials;
+  case_id?: string;
   test_cards?: string;
   test_accounts?: string;
   test_clients?: string;
@@ -64,6 +65,18 @@ export interface ExecutionRequest {
 export interface BatchExecutionResponse {
   total: number;
   results: ExecutionResult[];
+}
+
+export interface ModuleCaseInfo {
+  case_id: string;
+  name: string;
+  line_number: number;
+}
+
+export interface ModuleCasesResponse {
+  module_code: string;
+  total: number;
+  cases: ModuleCaseInfo[];
 }
 
 export interface EvidenceRun {
