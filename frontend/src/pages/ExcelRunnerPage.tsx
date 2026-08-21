@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { CredentialsForm } from '../components/execution/CredentialsForm';
+import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
 import { api, getErrorMessage } from '../services/api';
-import type { ExcelPreviewCase, ExecutionResult } from '../types';
+import type { Credentials, ExcelPreviewCase, ExecutionResult } from '../types';
 
 export default function ExcelRunnerPage() {
   const [file, setFile] = useState<File | null>(null);
-  const [credentials, setCredentials] = useState({ username: '', password: '', office: '0001', base_url: '' });
+  const [credentials, setCredentials] = useState<Credentials>(DEFAULT_CREDENTIALS);
   const [cases, setCases] = useState<ExcelPreviewCase[]>([]);
   const [results, setResults] = useState<ExecutionResult[]>([]);
   const [running, setRunning] = useState(false);
@@ -56,23 +58,23 @@ export default function ExcelRunnerPage() {
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="space-y-4">
           <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5 space-y-4">
             <h3 className="text-sm font-semibold">Credenciales CMS</h3>
-            <div className="grid grid-cols-2 gap-3">
-              <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="Usuario" value={credentials.username} onChange={(e) => setCredentials({ ...credentials, username: e.target.value })} />
-              <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" type="password" placeholder="Clave" value={credentials.password} onChange={(e) => setCredentials({ ...credentials, password: e.target.value })} />
-              <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="Oficina" value={credentials.office} onChange={(e) => setCredentials({ ...credentials, office: e.target.value })} />
-              <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="URL CMS" value={credentials.base_url} onChange={(e) => setCredentials({ ...credentials, base_url: e.target.value })} />
-            </div>
+            <CredentialsForm value={credentials} onChange={setCredentials} surface="tertiary" />
           </div>
 
           <div className="bg-[var(--color-bg-secondary)] border border-dashed border-[var(--color-border)] rounded-lg p-8 text-center space-y-4">
             <div className="text-3xl opacity-30">⬆</div>
             <p className="text-sm text-[var(--color-text-muted)]">Arrastra o selecciona el archivo Excel</p>
-            <input type="file" accept=".xlsx" onChange={handleFile} className="block mx-auto text-sm text-[var(--color-text-secondary)] file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-mono file:bg-[var(--color-accent)] file:text-[var(--color-bg-primary)] hover:file:bg-[var(--color-accent-dim)]" />
-            {file && <p className="text-xs text-[var(--color-accent)] font-mono">{file.name}</p>}
+            <label className="inline-flex cursor-pointer rounded bg-[var(--color-accent)] px-4 py-2 text-sm font-mono text-[var(--color-bg-primary)] transition-colors hover:bg-[var(--color-accent-dim)]">
+              Seleccionar archivo
+              <input type="file" accept=".xlsx" onChange={handleFile} className="sr-only" />
+            </label>
+            <p className={`break-all text-xs font-mono ${file ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'}`}>
+              {file?.name || 'Ningun archivo seleccionado'}
+            </p>
           </div>
 
           <div className="flex gap-3">

@@ -1,24 +1,11 @@
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { CredentialsForm } from '../components/execution/CredentialsForm';
+import { DEFAULT_CREDENTIALS, EXECUTION_INPUT_CLASS } from '../components/execution/executionForm';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api, getErrorMessage } from '../services/api';
-import type {
-  Credentials,
-  ExecutionResult,
-  ModuleCaseInfo,
-  ModuleInfo,
-} from '../types';
-
-const EMPTY_CREDENTIALS: Credentials = {
-  username: '',
-  password: '',
-  office: '0001',
-  base_url: '',
-};
-
-const INPUT_CLASS =
-  'w-full bg-[var(--color-bg-primary)] border border-[var(--color-border)] rounded-md px-3 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--color-accent-dim)] focus:ring-1 focus:ring-[var(--color-accent-dim)] font-mono';
+import type { ExecutionResult, ModuleCaseInfo, ModuleInfo } from '../types';
 
 function caseTitle(name: string, module: ModuleInfo): string {
   const normalized = name
@@ -38,7 +25,7 @@ function statusClass(status: string): string {
 
 function ModuleRunner({ moduleCode }: { moduleCode: string }) {
   const [selectedCase, setSelectedCase] = useState<string>('');
-  const [credentials, setCredentials] = useState<Credentials>(EMPTY_CREDENTIALS);
+  const [credentials, setCredentials] = useState(DEFAULT_CREDENTIALS);
   const [testCards, setTestCards] = useState('');
   const [testAccounts, setTestAccounts] = useState('');
   const [testClients, setTestClients] = useState('');
@@ -259,48 +246,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
           </div>
 
           <div className="p-5 space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="space-y-1.5">
-                <span className="text-[11px] text-[var(--color-text-secondary)]">Usuario</span>
-                <input
-                  className={INPUT_CLASS}
-                  value={credentials.username}
-                  onChange={(event) => setCredentials({ ...credentials, username: event.target.value })}
-                  placeholder="usuario CMS"
-                  autoComplete="username"
-                />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[11px] text-[var(--color-text-secondary)]">Clave</span>
-                <input
-                  className={INPUT_CLASS}
-                  type="password"
-                  value={credentials.password}
-                  onChange={(event) => setCredentials({ ...credentials, password: event.target.value })}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
-                />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[11px] text-[var(--color-text-secondary)]">Oficina</span>
-                <input
-                  className={INPUT_CLASS}
-                  value={credentials.office}
-                  onChange={(event) => setCredentials({ ...credentials, office: event.target.value })}
-                  placeholder="0001"
-                />
-              </label>
-              <label className="space-y-1.5">
-                <span className="text-[11px] text-[var(--color-text-secondary)]">URL CMS</span>
-                <input
-                  className={INPUT_CLASS}
-                  type="url"
-                  value={credentials.base_url}
-                  onChange={(event) => setCredentials({ ...credentials, base_url: event.target.value })}
-                  placeholder="https://cms..."
-                />
-              </label>
-            </div>
+            <CredentialsForm value={credentials} onChange={setCredentials} />
 
             <div className="border-t border-[var(--color-border)] pt-5">
               <div className="flex items-center justify-between mb-3">
@@ -311,19 +257,19 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
               {module.required_data === 'cards' && (
                 <label className="space-y-1.5 block">
                   <span className="text-[11px] text-[var(--color-text-secondary)]">Tarjetas</span>
-                  <textarea className={`${INPUT_CLASS} min-h-24 resize-y`} value={testCards} onChange={(event) => setTestCards(event.target.value)} placeholder="Una o varias tarjetas separadas por coma" />
+                  <textarea className={`${EXECUTION_INPUT_CLASS} min-h-24 resize-y`} value={testCards} onChange={(event) => setTestCards(event.target.value)} placeholder="Una o varias tarjetas separadas por coma" />
                 </label>
               )}
               {module.required_data === 'accounts' && (
                 <label className="space-y-1.5 block">
                   <span className="text-[11px] text-[var(--color-text-secondary)]">Cuentas</span>
-                  <textarea className={`${INPUT_CLASS} min-h-24 resize-y`} value={testAccounts} onChange={(event) => setTestAccounts(event.target.value)} placeholder="Cuenta:tipo, por ejemplo 123456:AH" />
+                  <textarea className={`${EXECUTION_INPUT_CLASS} min-h-24 resize-y`} value={testAccounts} onChange={(event) => setTestAccounts(event.target.value)} placeholder="Cuenta:tipo, por ejemplo 123456:AH" />
                 </label>
               )}
               {module.required_data === 'clients' && (
                 <label className="space-y-1.5 block">
                   <span className="text-[11px] text-[var(--color-text-secondary)]">Clientes</span>
-                  <textarea className={`${INPUT_CLASS} min-h-24 resize-y`} value={testClients} onChange={(event) => setTestClients(event.target.value)} placeholder="Identificaciones separadas por coma" />
+                  <textarea className={`${EXECUTION_INPUT_CLASS} min-h-24 resize-y`} value={testClients} onChange={(event) => setTestClients(event.target.value)} placeholder="Identificaciones separadas por coma" />
                 </label>
               )}
               {module.required_data === 'params' && (

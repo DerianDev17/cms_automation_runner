@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { CredentialsForm } from '../components/execution/CredentialsForm';
+import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
 import { api, getErrorMessage } from '../services/api';
-import type { FlowInfo, ModuleInfo, ParsedStep } from '../types';
+import type { Credentials, FlowInfo, ModuleInfo, ParsedStep } from '../types';
 
 interface StepState {
   code: string;
@@ -19,7 +21,7 @@ export default function FlowsPage() {
   const [modules, setModules] = useState<ModuleInfo[]>([]);
   const [selectedFlow, setSelectedFlow] = useState<FlowInfo | null>(null);
   const [steps, setSteps] = useState<StepState[]>([]);
-  const [credentials, setCredentials] = useState({ username: '', password: '', office: '0001', base_url: '' });
+  const [credentials, setCredentials] = useState<Credentials>(DEFAULT_CREDENTIALS);
   const [testCards, setTestCards] = useState('');
   const [testAccounts, setTestAccounts] = useState('');
   const [testClients, setTestClients] = useState('');
@@ -279,11 +281,13 @@ export default function FlowsPage() {
         </div>
       )}
 
-      <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5 grid grid-cols-4 gap-3">
-        <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="Usuario CMS" value={credentials.username} onChange={(e) => setCredentials({ ...credentials, username: e.target.value })} />
-        <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" type="password" placeholder="Clave CMS" value={credentials.password} onChange={(e) => setCredentials({ ...credentials, password: e.target.value })} />
-        <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="Oficina" value={credentials.office} onChange={(e) => setCredentials({ ...credentials, office: e.target.value })} />
-        <input className="bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="URL base CMS" value={credentials.base_url} onChange={(e) => setCredentials({ ...credentials, base_url: e.target.value })} />
+      <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-secondary)] p-5">
+        <CredentialsForm
+          value={credentials}
+          onChange={setCredentials}
+          surface="tertiary"
+          className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+        />
       </div>
 
       {dataFieldCount > 0 && (
