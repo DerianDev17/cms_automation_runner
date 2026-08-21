@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ..execution_catalog import target_for_module
+from ..execution_catalog import target_for_module, test_cases_for_module
 from ..pytest_runner import mask_secret
 from ..pytest_status import classify_pytest_status
 
@@ -32,6 +32,7 @@ class CredentialsRequest(BaseModel):
 class RunModuleRequest(BaseModel):
     module_code: str
     credentials: CredentialsRequest
+    case_id: str | None = None
     test_cards: str = ""
     test_accounts: str = ""
     test_clients: str = ""
@@ -94,6 +95,16 @@ def run_module(req: RunModuleRequest) -> RunModuleResponse:
             detail=f"Modulo {module_code or '(vacio)'} no automatizado",
         )
 
+    pytest_target = target.test_path
+    if req.case_id:
+        case_ids = {case.case_id for case in test_cases_for_module(module_code)}
+        if req.case_id not in case_ids:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Caso {req.case_id} no pertenece al modulo {module_code}",
+            )
+        pytest_target = f"{target.test_path}::{req.case_id}"
+
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     evidence_dir = Path("evidencias") / run_id / module_code
     evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -101,7 +112,7 @@ def run_module(req: RunModuleRequest) -> RunModuleResponse:
 
     command = [
         sys.executable, "-m", "pytest",
-        target.test_path,
+        pytest_target,
         "-q",
         f"--html={report_path}",
         "--self-contained-html",

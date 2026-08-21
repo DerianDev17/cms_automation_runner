@@ -74,6 +74,7 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
     monkeypatch.setattr(executions.subprocess, "run", fake_run)
     request = executions.RunModuleRequest(
         module_code="cm83",
+        case_id="test_cm83_run",
         credentials=executions.CredentialsRequest(password="secret"),
     )
 
@@ -81,7 +82,7 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
 
     command = captured["command"]
     assert isinstance(command, list)
-    assert "tests/e2e/test_cm83_cupos_oficina.py" in command
+    assert "tests/e2e/test_cm83_cupos_oficina.py::test_cm83_run" in command
     assert result.module_code == "CM83"
     assert result.status == "COMPLETO"
 
@@ -89,6 +90,25 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
 def test_execution_rejects_unknown_module():
     request = executions.RunModuleRequest(
         module_code="unknown",
+        credentials=executions.CredentialsRequest(),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        executions.run_module(request)
+
+    assert exc_info.value.status_code == 422
+
+
+def test_module_cases_are_discovered_without_importing_test_file():
+    result = executions.test_cases_for_module("CM83")
+
+    assert [case.case_id for case in result] == ["test_cm83_run"]
+
+
+def test_execution_rejects_case_from_another_module():
+    request = executions.RunModuleRequest(
+        module_code="CM83",
+        case_id="test_cm14_trazabilidad_tarjetas",
         credentials=executions.CredentialsRequest(),
     )
 
