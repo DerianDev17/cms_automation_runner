@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { LoadingState, PageState } from '../components/ui/PageState';
+import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api, getErrorMessage } from '../services/api';
 import type {
   Credentials,
@@ -34,10 +36,7 @@ function statusClass(status: string): string {
   return 'text-[var(--color-danger)] border-[var(--color-danger)]/40 bg-[var(--color-danger)]/5';
 }
 
-export default function ModuleRunnerPage() {
-  const { moduleCode } = useParams<{ moduleCode: string }>();
-  const [module, setModule] = useState<ModuleInfo | null>(null);
-  const [cases, setCases] = useState<ModuleCaseInfo[]>([]);
+function ModuleRunner({ moduleCode }: { moduleCode: string }) {
   const [selectedCase, setSelectedCase] = useState<string>('');
   const [credentials, setCredentials] = useState<Credentials>(EMPTY_CREDENTIALS);
   const [testCards, setTestCards] = useState('');
@@ -45,36 +44,38 @@ export default function ModuleRunnerPage() {
   const [testClients, setTestClients] = useState('');
   const [fixtureFile, setFixtureFile] = useState<File | null>(null);
   const [result, setResult] = useState<ExecutionResult | null>(null);
-  const [loadedModuleCode, setLoadedModuleCode] = useState('');
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState(moduleCode ? '' : 'Codigo de modulo no valido');
+  const [executionError, setExecutionError] = useState('');
 
-  useEffect(() => {
-    if (!moduleCode) return;
-
-    Promise.all([api.modules.get(moduleCode), api.modules.cases(moduleCode)])
-      .then(([moduleInfo, caseResponse]) => {
-        setModule(moduleInfo);
-        setCases(caseResponse.cases);
-        setSelectedCase(caseResponse.total === 1 ? caseResponse.cases[0].case_id : '');
-      })
-      .catch((loadError: unknown) => setError(getErrorMessage(loadError)))
-      .finally(() => setLoadedModuleCode(moduleCode));
+  const loadModule = useCallback(async () => {
+    const [module, caseResponse] = await Promise.all([
+      api.modules.get(moduleCode),
+      api.modules.cases(moduleCode),
+    ]);
+    return { module, cases: caseResponse.cases, moduleCode };
   }, [moduleCode]);
+  const { data, error: loadError, loading, reload } = useAsyncResource(loadModule);
+  const module = data?.moduleCode === moduleCode ? data.module : null;
+  const cases: ModuleCaseInfo[] = data?.moduleCode === moduleCode ? data.cases : [];
+  const effectiveSelectedCase = cases.some((item) => item.case_id === selectedCase)
+    ? selectedCase
+    : cases.length === 1
+      ? cases[0].case_id
+      : '';
 
   const executeCases = async () => {
     if (!module || cases.length === 0) return;
 
     setRunning(true);
     setResult(null);
-    setError('');
+    setExecutionError('');
     try {
       if (module.required_data === 'params' && fixtureFile) {
         await api.data.upload(module.code.toLowerCase(), fixtureFile);
       }
       const execution = await api.executions.run({
         module_code: module.code,
-        case_id: selectedCase || undefined,
+        case_id: effectiveSelectedCase || undefined,
         credentials,
         test_cards: testCards,
         test_accounts: testAccounts,
@@ -82,20 +83,26 @@ export default function ModuleRunnerPage() {
       });
       setResult(execution);
     } catch (executionError: unknown) {
-      setError(getErrorMessage(executionError));
+      setExecutionError(getErrorMessage(executionError));
     } finally {
       setRunning(false);
     }
   };
 
-  if (moduleCode && loadedModuleCode !== moduleCode && !error) {
-    return <div className="animate-pulse text-[var(--color-accent)] font-mono p-8">Cargando modulo...</div>;
+  if (loading || (!data && !loadError)) {
+    return <LoadingState label={`Cargando ${moduleCode}...`} />;
   }
 
-  if (!module) {
+  if (loadError || !module) {
     return (
-      <div className="max-w-2xl border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/5 rounded-lg p-6">
-        <p className="text-[var(--color-danger)] font-mono text-sm">{error || 'Modulo no encontrado'}</p>
+      <div className="max-w-2xl space-y-4">
+        <PageState
+          title={`No se pudo cargar ${moduleCode}`}
+          detail={loadError || 'Modulo no encontrado'}
+          tone="danger"
+          actionLabel="REINTENTAR"
+          onAction={reload}
+        />
         <Link to="/modules" className="inline-block mt-4 text-xs text-[var(--color-info)] hover:underline">
           ← Volver al catalogo
         </Link>
@@ -103,8 +110,8 @@ export default function ModuleRunnerPage() {
     );
   }
 
-  const selectedLabel = selectedCase
-    ? caseTitle(cases.find((item) => item.case_id === selectedCase)?.name || selectedCase, module)
+  const selectedLabel = effectiveSelectedCase
+    ? caseTitle(cases.find((item) => item.case_id === effectiveSelectedCase)?.name || effectiveSelectedCase, module)
     : `Todos los casos (${cases.length})`;
 
   return (
@@ -156,12 +163,12 @@ export default function ModuleRunnerPage() {
             ) : (
               <div className="p-3 space-y-2" role="radiogroup" aria-label="Caso a ejecutar">
                 {cases.length > 1 && (
-                  <label className={`flex items-center gap-4 rounded-lg border p-4 cursor-pointer transition-colors ${selectedCase === '' ? 'border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5' : 'border-[var(--color-border)] hover:bg-[var(--color-bg-hover)]'}`}>
+                  <label className={`flex items-center gap-4 rounded-lg border p-4 cursor-pointer transition-colors ${effectiveSelectedCase === '' ? 'border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5' : 'border-[var(--color-border)] hover:bg-[var(--color-bg-hover)]'}`}>
                     <input
                       type="radio"
                       name="case"
                       value=""
-                      checked={selectedCase === ''}
+                      checked={effectiveSelectedCase === ''}
                       onChange={() => setSelectedCase('')}
                       className="accent-[var(--color-accent)]"
                     />
@@ -175,13 +182,13 @@ export default function ModuleRunnerPage() {
                 {cases.map((testCase) => (
                   <label
                     key={testCase.case_id}
-                    className={`flex items-center gap-4 rounded-lg border p-4 cursor-pointer transition-colors ${selectedCase === testCase.case_id ? 'border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5' : 'border-[var(--color-border)] hover:bg-[var(--color-bg-hover)]'}`}
+                    className={`flex items-center gap-4 rounded-lg border p-4 cursor-pointer transition-colors ${effectiveSelectedCase === testCase.case_id ? 'border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5' : 'border-[var(--color-border)] hover:bg-[var(--color-bg-hover)]'}`}
                   >
                     <input
                       type="radio"
                       name="case"
                       value={testCase.case_id}
-                      checked={selectedCase === testCase.case_id}
+                      checked={effectiveSelectedCase === testCase.case_id}
                       onChange={() => setSelectedCase(testCase.case_id)}
                       className="accent-[var(--color-accent)]"
                     />
@@ -340,9 +347,9 @@ export default function ModuleRunnerPage() {
               )}
             </div>
 
-            {error && (
+            {executionError && (
               <div role="alert" className="rounded-md border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/5 px-3 py-2.5 text-xs text-[var(--color-danger)]">
-                {error}
+                {executionError}
               </div>
             )}
 
@@ -353,7 +360,7 @@ export default function ModuleRunnerPage() {
               disabled={running || cases.length === 0}
               className="w-full rounded-md bg-[var(--color-accent)] px-4 py-3 text-sm font-mono font-bold text-[var(--color-bg-primary)] transition-all hover:bg-[#20f2b4] hover:shadow-[0_0_24px_rgba(0,229,160,0.18)] disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
             >
-              {running ? 'EJECUTANDO PYTEST...' : selectedCase ? 'EJECUTAR CASO' : 'EJECUTAR TODOS'}
+              {running ? 'EJECUTANDO PYTEST...' : effectiveSelectedCase ? 'EJECUTAR CASO' : 'EJECUTAR TODOS'}
             </button>
             <p className="text-[10px] text-center text-[var(--color-text-muted)] truncate">Seleccion: {selectedLabel}</p>
 
@@ -367,4 +374,20 @@ export default function ModuleRunnerPage() {
       </div>
     </div>
   );
+}
+
+export default function ModuleRunnerPage() {
+  const { moduleCode } = useParams<{ moduleCode: string }>();
+
+  if (!moduleCode) {
+    return (
+      <PageState
+        title="Codigo de modulo no valido"
+        detail="Vuelve al catalogo y selecciona un modulo disponible."
+        tone="danger"
+      />
+    );
+  }
+
+  return <ModuleRunner key={moduleCode} moduleCode={moduleCode.toUpperCase()} />;
 }
