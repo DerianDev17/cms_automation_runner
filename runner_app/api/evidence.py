@@ -10,6 +10,25 @@ from fastapi.responses import FileResponse
 router = APIRouter()
 
 EVIDENCE_ROOT = Path("evidencias")
+ALLOWED_EVIDENCE_SUFFIXES = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webm",
+    ".mp4",
+    ".html",
+    ".txt",
+}
+
+
+def _resolve_evidence_path(relative_path: str) -> Path:
+    root = EVIDENCE_ROOT.resolve()
+    candidate = (root / relative_path).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Archivo no encontrado") from exc
+    return candidate
 
 
 @router.get("/evidence/runs")
@@ -29,15 +48,16 @@ def list_runs():
 
 @router.get("/evidence/{run_id}")
 def list_evidence(run_id: str):
-    run_dir = EVIDENCE_ROOT / run_id
-    if not run_dir.exists():
+    run_dir = _resolve_evidence_path(run_id)
+    evidence_root = EVIDENCE_ROOT.resolve()
+    if not run_dir.exists() or not run_dir.is_dir():
         raise HTTPException(status_code=404, detail="Run no encontrado")
     files = []
     for f in run_dir.rglob("*"):
-        if f.is_file() and f.suffix in {".png", ".jpg", ".webm", ".mp4", ".html", ".txt"}:
+        if f.is_file() and f.suffix.lower() in ALLOWED_EVIDENCE_SUFFIXES:
             files.append({
                 "name": f.name,
-                "relative_path": str(f.relative_to(EVIDENCE_ROOT)),
+                "relative_path": f.relative_to(evidence_root).as_posix(),
                 "size": f.stat().st_size,
                 "suffix": f.suffix,
             })
@@ -46,15 +66,23 @@ def list_evidence(run_id: str):
 
 @router.get("/evidence/file/{relative_path:path}")
 def serve_evidence_file(relative_path: str):
-    full_path = EVIDENCE_ROOT / relative_path
-    if not full_path.exists() or not full_path.is_file():
+    full_path = _resolve_evidence_path(relative_path)
+    if (
+        not full_path.exists()
+        or not full_path.is_file()
+        or full_path.suffix.lower() not in ALLOWED_EVIDENCE_SUFFIXES
+    ):
         raise HTTPException(status_code=404, detail="Archivo no encontrado")
     media_map = {
         ".png": "image/png",
         ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
         ".webm": "video/webm",
         ".mp4": "video/mp4",
         ".html": "text/html",
         ".txt": "text/plain",
     }
-    return FileResponse(full_path, media_type=media_map.get(full_path.suffix, "application/octet-stream"))
+    return FileResponse(
+        full_path,
+        media_type=media_map.get(full_path.suffix.lower(), "application/octet-stream"),
+    )

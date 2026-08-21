@@ -5,23 +5,33 @@ from __future__ import annotations
 import sys
 import subprocess
 import os
+from collections import deque
+from typing import Annotated
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from runner_app.pytest_status import classify_pytest_status
+from ..execution_catalog import target_for_module
+from ..pytest_runner import mask_secret
+from ..pytest_status import classify_pytest_status
 
 router = APIRouter()
 
-EXECUTION_HISTORY: list[dict] = []
+EXECUTION_HISTORY: deque[dict] = deque(maxlen=200)
+
+
+class CredentialsRequest(BaseModel):
+    username: str = ""
+    password: str = ""
+    office: str = ""
+    base_url: str = ""
 
 
 class RunModuleRequest(BaseModel):
     module_code: str
-    test_path: str
-    credentials: dict
+    credentials: CredentialsRequest
     test_cards: str = ""
     test_accounts: str = ""
     test_clients: str = ""
@@ -31,21 +41,23 @@ class RunModuleResponse(BaseModel):
     run_id: str
     module_code: str
     status: str
+    returncode: int
     stdout: str
     stderr: str
     evidence_path: str | None = None
+    timestamp: str
 
 
-def _build_env(credentials: dict, run_id: str, module_code: str, test_cards: str = "", test_accounts: str = "", test_clients: str = "") -> dict:
+def _build_env(credentials: CredentialsRequest, run_id: str, module_code: str, test_cards: str = "", test_accounts: str = "", test_clients: str = "") -> dict[str, str]:
     env = os.environ.copy()
     env["RUN_ID"] = run_id
     env["MODULE_CODE"] = module_code
 
     cred_map = {
-        "ADMIN_USER": credentials.get("username", ""),
-        "ADMIN_PASS": credentials.get("password", ""),
-        "ADMIN_OFFICE": credentials.get("office", ""),
-        "CMS_BASE_URL": credentials.get("base_url", ""),
+        "ADMIN_USER": credentials.username,
+        "ADMIN_PASS": credentials.password,
+        "ADMIN_OFFICE": credentials.office,
+        "CMS_BASE_URL": credentials.base_url,
     }
     for key, val in cred_map.items():
         if val:
@@ -63,67 +75,74 @@ def _build_env(credentials: dict, run_id: str, module_code: str, test_cards: str
     return env
 
 
-def _mask_secret(text: str, secret: str) -> str:
-    if not secret:
-        return text or ""
-    return (text or "").replace(secret, "***")
-
-
 def _status_from_pytest(returncode: int, stdout: str, stderr: str) -> str:
     return classify_pytest_status(returncode, stdout, stderr)
 
 
 @router.get("/executions/history")
-def get_history(limit: int = 20):
-    return EXECUTION_HISTORY[-limit:]
+def get_history(limit: Annotated[int, Query(ge=1, le=200)] = 20) -> list[dict]:
+    return list(EXECUTION_HISTORY)[-limit:]
 
 
 @router.post("/executions/run")
 def run_module(req: RunModuleRequest) -> RunModuleResponse:
+    module_code = req.module_code.strip().upper()
+    target = target_for_module(module_code)
+    if not target.implemented or not target.test_path:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Modulo {module_code or '(vacio)'} no automatizado",
+        )
+
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-    evidence_dir = Path("evidencias") / run_id / req.module_code
+    evidence_dir = Path("evidencias") / run_id / module_code
     evidence_dir.mkdir(parents=True, exist_ok=True)
     report_path = evidence_dir / "pytest_report.html"
 
     command = [
         sys.executable, "-m", "pytest",
-        req.test_path,
+        target.test_path,
         "-q",
         f"--html={report_path}",
         "--self-contained-html",
     ]
-    env = _build_env(req.credentials, run_id, req.module_code, req.test_cards, req.test_accounts, req.test_clients)
+    env = _build_env(req.credentials, run_id, module_code, req.test_cards, req.test_accounts, req.test_clients)
     completed = subprocess.run(command, capture_output=True, text=True, env=env)
 
-    password = req.credentials.get("password", "")
-    stdout = _mask_secret(completed.stdout, password)
-    stderr = _mask_secret(completed.stderr, password)
+    stdout = mask_secret(completed.stdout, req.credentials.password)
+    stderr = mask_secret(completed.stderr, req.credentials.password)
     status = _status_from_pytest(completed.returncode, stdout, stderr)
 
     (evidence_dir / "pytest_stdout.txt").write_text(stdout, encoding="utf-8")
     (evidence_dir / "pytest_stderr.txt").write_text(stderr, encoding="utf-8")
 
-    result = {
-        "run_id": run_id,
-        "module_code": req.module_code,
-        "status": status,
-        "returncode": completed.returncode,
-        "stdout": stdout,
-        "stderr": stderr,
-        "evidence_path": str(evidence_dir),
-        "timestamp": datetime.now().isoformat(),
-    }
-    EXECUTION_HISTORY.append(result)
+    result = RunModuleResponse(
+        run_id=run_id,
+        module_code=module_code,
+        status=status,
+        returncode=completed.returncode,
+        stdout=stdout,
+        stderr=stderr,
+        evidence_path=str(evidence_dir),
+        timestamp=datetime.now().isoformat(),
+    )
+    EXECUTION_HISTORY.append(result.model_dump())
     return result
 
 
 @router.post("/executions/run-batch")
-def run_batch(modules: list[RunModuleRequest]):
-    results = []
+def run_batch(modules: list[RunModuleRequest]) -> dict[str, object]:
+    results: list[RunModuleResponse | dict[str, str]] = []
     for m in modules:
         try:
             r = run_module(m)
             results.append(r)
+        except HTTPException as exc:
+            results.append({
+                "module_code": m.module_code,
+                "status": "ERROR",
+                "error": str(exc.detail),
+            })
         except Exception as e:
             results.append({"module_code": m.module_code, "status": "ERROR", "error": str(e)})
     return {"total": len(modules), "results": results}

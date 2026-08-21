@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from runner_app.step_parser import parse_to_dict
-from runner_app.step_executor import execute_steps_via_pytest
+from ..step_executor import execute_steps_via_pytest
+from ..step_parser import parse_to_dict
 
 router = APIRouter(prefix="/steps")
 

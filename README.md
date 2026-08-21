@@ -64,7 +64,8 @@ source .venv/Scripts/activate
 # 4. Actualizar pip e instalar dependencias
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-<
+```
+
 ### Credenciales y variables de entorno
 
 - Las credenciales del YAML pueden sobrescribirse mediante variables de entorno (`ADMIN_USER`, `ADMIN_PASS`, etc.) o un archivo `.env` en la raíz.
@@ -86,6 +87,34 @@ python -m pip install -r requirements.txt
 ## Uso habitual
 
 Con el entorno virtual activo, estos son los comandos principales:
+
+### Iniciar la aplicacion web
+
+Ejecuta el runner desde la raiz del repositorio, no desde `runner_app/`:
+
+```powershell
+Set-Location C:\ruta\al\repositorio\cms_automation
+python -m runner_app --reload
+```
+
+La API queda disponible en `http://127.0.0.1:8010`, que coincide con el proxy
+de desarrollo del frontend. Para usar la interfaz en modo desarrollo, abre otra
+terminal:
+
+```powershell
+Set-Location frontend
+npm install
+npm run dev
+```
+
+El punto de entrada de Uvicorn equivalente es
+`python -m uvicorn runner_app.app:app --host 127.0.0.1 --port 8010 --reload`.
+No existe un modulo `app.main`; por eso `app.main:app` no es un comando valido
+para esta estructura.
+
+> Evita `--host 0.0.0.0` salvo que realmente necesites acceso desde otros
+> equipos y la red sea confiable: el runner puede iniciar automatizaciones y
+> recibe credenciales del CMS.
 
 - **Ejecutar toda la suite end-to-end**:
 
