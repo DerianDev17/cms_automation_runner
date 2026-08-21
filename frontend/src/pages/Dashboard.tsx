@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { LoadingState, PageState } from '../components/ui/PageState';
+import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api } from '../services/api';
 import type { FlowInfo, ModuleInfo } from '../types';
 
@@ -13,27 +15,35 @@ const flowIcons: Record<string, string> = {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [flows, setFlows] = useState<FlowInfo[]>([]);
-  const [modules, setModules] = useState<ModuleInfo[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    Promise.all([api.flows.list(), api.modules.list()])
-      .then(([f, m]) => {
-        setFlows(f);
-        setModules(m);
-      })
-      .finally(() => setLoading(false));
+  const loadDashboard = useCallback(async () => {
+    const [flows, modules, health] = await Promise.all([
+      api.flows.list(),
+      api.modules.list(),
+      api.health(),
+    ]);
+    return { flows, modules, apiVersion: health.version };
   }, []);
+  const { data, error, loading, reload } = useAsyncResource(loadDashboard);
+  const flows: FlowInfo[] = data?.flows ?? [];
+  const modules: ModuleInfo[] = data?.modules ?? [];
+  const apiVersion = data?.apiVersion ?? '—';
 
   const implementedCount = modules.filter((m) => m.implemented).length;
   const totalCount = modules.length;
 
   if (loading) {
+    return <LoadingState label="Cargando panel de control..." />;
+  }
+
+  if (error) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <div className="animate-pulse text-[var(--color-accent)] text-lg font-mono">Cargando...</div>
-      </div>
+      <PageState
+        title="No se pudo cargar el panel"
+        detail={error}
+        tone="danger"
+        actionLabel="REINTENTAR"
+        onAction={reload}
+      />
     );
   }
 
@@ -48,32 +58,33 @@ export default function Dashboard() {
         </p>
       </header>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-3 flex gap-4">
-          <div className="flex-1 bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5">
             <div className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Modulos</div>
             <div className="text-3xl font-bold text-[var(--color-accent)] font-mono">{implementedCount}/{totalCount}</div>
             <div className="text-xs text-[var(--color-text-secondary)] mt-1">implementados</div>
           </div>
-          <div className="flex-1 bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5">
+          <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5">
             <div className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">Flujos</div>
             <div className="text-3xl font-bold text-[var(--color-info)] font-mono">{flows.length}</div>
             <div className="text-xs text-[var(--color-text-secondary)] mt-1">procesos de negocio</div>
           </div>
-          <div className="flex-1 bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5">
+          <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5">
             <div className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider mb-1">API</div>
-            <div className="text-3xl font-bold text-[var(--color-accent)] font-mono">v2.0</div>
+            <div className="text-3xl font-bold text-[var(--color-accent)] font-mono">v{apiVersion}</div>
             <div className="text-xs text-[var(--color-text-secondary)] mt-1">REST + WebSocket</div>
           </div>
-        </div>
       </div>
 
       <section>
         <h3 className="text-lg font-semibold text-[var(--color-text-primary)] mb-4 flex items-center gap-2">
           <span className="text-[var(--color-accent)]">·</span> Procesos
         </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {flows.map((flow) => (
+        {flows.length === 0 ? (
+          <PageState title="No hay flujos configurados" detail="Agrega un flujo al catalogo para verlo en este panel." />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {flows.map((flow) => (
             <button
               key={flow.id}
               onClick={() => navigate(`/flows/${flow.id}`)}
@@ -104,8 +115,9 @@ export default function Dashboard() {
                 )}
               </div>
             </button>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );
