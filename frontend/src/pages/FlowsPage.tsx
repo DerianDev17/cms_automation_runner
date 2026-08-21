@@ -2,8 +2,9 @@ import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CredentialsForm } from '../components/execution/CredentialsForm';
 import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
+import { LoadingState, PageState } from '../components/ui/PageState';
 import { api, getErrorMessage } from '../services/api';
-import type { Credentials, FlowInfo, ModuleInfo, ParsedStep } from '../types';
+import type { Credentials, FlowInfo, ParsedStep } from '../types';
 
 interface StepState {
   code: string;
@@ -14,13 +15,13 @@ interface StepState {
   result?: string;
 }
 
-export default function FlowsPage() {
-  const { flowId } = useParams<{ flowId?: string }>();
+function FlowsContent({ flowId }: { flowId?: string }) {
   const navigate = useNavigate();
   const [flows, setFlows] = useState<FlowInfo[]>([]);
-  const [modules, setModules] = useState<ModuleInfo[]>([]);
   const [selectedFlow, setSelectedFlow] = useState<FlowInfo | null>(null);
   const [steps, setSteps] = useState<StepState[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [credentials, setCredentials] = useState<Credentials>(DEFAULT_CREDENTIALS);
   const [testCards, setTestCards] = useState('');
   const [testAccounts, setTestAccounts] = useState('');
@@ -37,29 +38,41 @@ export default function FlowsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api.flows.list().then(setFlows);
-    api.modules.list().then(setModules);
-  }, []);
+    let active = true;
 
-  useEffect(() => {
-    if (flowId) {
-      api.flows.get(flowId).then((f) => {
-        setSelectedFlow(f);
+    Promise.all([api.flows.list(), api.modules.list()])
+      .then(([flowList, moduleList]) => {
+        if (!active) return;
+        setFlows(flowList);
+        if (!flowId) return;
+
+        const flow = flowList.find((item) => item.id === flowId);
+        if (!flow) throw new Error(`Flujo ${flowId} no encontrado`);
+        setSelectedFlow(flow);
         setSteps(
-          f.steps.map((s) => {
-            const mod = modules.find((m) => m.code === s.code);
+          flow.steps.map((step) => {
+            const module = moduleList.find((item) => item.code === step.code);
             return {
-              code: s.code,
-              name: s.name,
-              implemented: mod?.implemented ?? false,
-              required_data: mod?.required_data || 'none',
+              code: step.code,
+              name: step.name,
+              implemented: module?.implemented ?? false,
+              required_data: module?.required_data || 'none',
               status: 'idle' as const,
             };
-          })
+          }),
         );
+      })
+      .catch((error: unknown) => {
+        if (active) setLoadError(getErrorMessage(error));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
-    }
-  }, [flowId, modules]);
+
+    return () => {
+      active = false;
+    };
+  }, [flowId]);
 
   const handleTestDataUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -73,8 +86,9 @@ export default function FlowsPage() {
       setLog((prev) => [...prev, `[OK] Datos cargados: ${data.cards?.length || 0} tarjetas, ${data.accounts?.length || 0} cuentas, ${data.clients?.length || 0} cedulas`]);
     } catch (error: unknown) {
       setLog((prev) => [...prev, `[ERROR] ${getErrorMessage(error)}`]);
+    } finally {
+      setUploadingData(false);
     }
-    setUploadingData(false);
   };
 
   const handleParseSteps = async () => {
@@ -87,8 +101,9 @@ export default function FlowsPage() {
       setLog((prev) => [...prev, `[OK] Pasos parseados: ${result.steps?.length || 0} acciones detectadas`]);
     } catch (error: unknown) {
       setLog((prev) => [...prev, `[ERROR] Parseo: ${getErrorMessage(error)}`]);
+    } finally {
+      setParsingSteps(false);
     }
-    setParsingSteps(false);
   };
 
   const handleExecuteParsedSteps = async () => {
@@ -112,17 +127,18 @@ export default function FlowsPage() {
       setLog((prev) => [...prev, `=== Fin ejecucion pasos: ${result.status} ===`]);
     } catch (error: unknown) {
       setLog((prev) => [...prev, `[ERROR] Ejecucion pasos: ${getErrorMessage(error)}`]);
+    } finally {
+      setIsRunning(false);
     }
-    setIsRunning(false);
   };
 
-  const executeStep = async (stepIndex: number) => {
+  const executeStep = async (stepIndex: number, repeatIndex = currentRepeat) => {
     const step = steps[stepIndex];
     if (!step.implemented) return;
 
     setCurrentStepIndex(stepIndex);
     setSteps((prev) => prev.map((s, i) => (i === stepIndex ? { ...s, status: 'running' } : s)));
-    setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${currentRepeat + 1}] ${step.code} - ${step.name}`]);
+    setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code} - ${step.name}`]);
 
     try {
       const result = await api.executions.run({
@@ -132,7 +148,7 @@ export default function FlowsPage() {
         test_accounts: testAccounts,
         test_clients: testClients,
       });
-      setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${currentRepeat + 1}] ${step.code}: ${result.status}`]);
+      setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code}: ${result.status}`]);
       setSteps((prev) =>
         prev.map((s, i) =>
           i === stepIndex
@@ -142,7 +158,7 @@ export default function FlowsPage() {
       );
     } catch (error: unknown) {
       const message = getErrorMessage(error);
-      setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${currentRepeat + 1}] ${step.code}: ERROR - ${message}`]);
+      setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code}: ERROR - ${message}`]);
       setSteps((prev) =>
         prev.map((s, i) => (i === stepIndex ? { ...s, status: 'error', result: message } : s))
       );
@@ -155,27 +171,31 @@ export default function FlowsPage() {
     const impl = steps.filter((s) => s.implemented);
     setLog((prev) => [...prev, `=== Iniciando ${impl.length} pasos x ${repeatCount} repeticiones ===`]);
 
-    for (let r = 0; r < repeatCount; r++) {
-      setCurrentRepeat(r);
-      setLog((prev) => [...prev, `--- Repeticion ${r + 1}/${repeatCount} ---`]);
-      setSteps((prev) => prev.map((s) => ({ ...s, status: 'idle' })));
-      for (let i = 0; i < steps.length; i++) {
-        if (steps[i].implemented) {
-          await executeStep(i);
+    try {
+      for (let repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
+        setCurrentRepeat(repeatIndex);
+        setLog((prev) => [...prev, `--- Repeticion ${repeatIndex + 1}/${repeatCount} ---`]);
+        setSteps((prev) => prev.map((step) => ({ ...step, status: 'idle' })));
+        for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
+          if (steps[stepIndex].implemented) {
+            await executeStep(stepIndex, repeatIndex);
+          }
         }
       }
+      setLog((prev) => [...prev, `=== Ejecucion completada: ${repeatCount} repeticiones ===`]);
+    } finally {
+      setIsRunning(false);
+      setCurrentStepIndex(-1);
+      setCurrentRepeat(0);
     }
-
-    setLog((prev) => [...prev, `=== Ejecucion completada: ${repeatCount} repeticiones ===`]);
-    setIsRunning(false);
-    setCurrentStepIndex(-1);
-    setCurrentRepeat(0);
   };
 
   const totalImplemented = steps.filter((s) => s.implemented).length;
   const completedCount = steps.filter((s) => s.status === 'done').length;
   const failedCount = steps.filter((s) => s.status === 'error').length;
-  const progress = totalImplemented > 0 ? Math.round(((completedCount + (currentStepIndex >= 0 ? 1 : 0)) / totalImplemented) * 100) : 0;
+  const progress = totalImplemented > 0
+    ? Math.min(100, Math.round(((completedCount + (currentStepIndex >= 0 ? 1 : 0)) / totalImplemented) * 100))
+    : 0;
 
   const needsCards = steps.some((s) => s.required_data === 'cards');
   const needsAccounts = steps.some((s) => s.required_data === 'accounts');
@@ -183,8 +203,20 @@ export default function FlowsPage() {
   const needsParams = steps.some((s) => s.required_data === 'params');
   const dataFieldCount = [needsCards, needsAccounts, needsClients, needsParams].filter(Boolean).length;
 
-  if (flowId && !selectedFlow) {
-    return <div className="animate-pulse text-[var(--color-accent)] text-lg font-mono p-8">Cargando flujo...</div>;
+  if (loading) {
+    return <LoadingState label={flowId ? 'Cargando flujo...' : 'Cargando procesos...'} />;
+  }
+
+  if (loadError || (flowId && !selectedFlow)) {
+    return (
+      <PageState
+        title="No se pudo cargar el flujo"
+        detail={loadError || `Flujo ${flowId} no encontrado`}
+        tone="danger"
+        actionLabel="VOLVER A PROCESOS"
+        onAction={() => navigate('/flows')}
+      />
+    );
   }
 
   if (!flowId) {
@@ -196,8 +228,11 @@ export default function FlowsPage() {
             Selecciona un flujo para ejecutar sus pasos secuencialmente
           </p>
         </header>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {flows.map((flow) => (
+        {flows.length === 0 ? (
+          <PageState title="No hay procesos configurados" />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {flows.map((flow) => (
             <button
               key={flow.id}
               onClick={() => navigate(`/flows/${flow.id}`)}
@@ -213,15 +248,16 @@ export default function FlowsPage() {
                 ))}
               </div>
             </button>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-8">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <button onClick={() => navigate('/flows')} className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors mb-1">
             ← Volver a procesos
@@ -229,7 +265,7 @@ export default function FlowsPage() {
           <h2 className="text-2xl font-bold">{selectedFlow!.name}</h2>
           <p className="text-sm text-[var(--color-text-secondary)]">{selectedFlow!.description}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto">
           <div className="flex items-center gap-2">
             <label className="text-[10px] text-[var(--color-text-muted)] font-mono uppercase">Repetir</label>
             <input
@@ -245,9 +281,9 @@ export default function FlowsPage() {
           </div>
           <button
             onClick={executeAll}
-            disabled={isRunning}
-            className={`px-6 py-3 font-mono text-sm font-bold rounded-md transition-all ${
-              isRunning
+            disabled={isRunning || totalImplemented === 0}
+            className={`w-full px-6 py-3 font-mono text-sm font-bold rounded-md transition-all sm:w-auto ${
+              isRunning || totalImplemented === 0
                 ? 'bg-[var(--color-bg-tertiary)] text-[var(--color-text-muted)] cursor-not-allowed'
                 : 'bg-[var(--color-accent)] text-[var(--color-bg-primary)] hover:bg-[var(--color-accent-dim)] hover:shadow-[0_0_20px_rgba(0,229,160,0.2)]'
             }`}
@@ -271,7 +307,7 @@ export default function FlowsPage() {
         </div>
       )}
 
-      {completedCount > 0 && !isRunning && (
+      {completedCount + failedCount > 0 && !isRunning && (
         <div className={`text-sm font-mono p-3 rounded-md flex items-center gap-3 ${
           failedCount > 0 ? 'bg-[var(--color-warning)]/10 text-[var(--color-warning)] border border-[var(--color-warning)]/30' :
           'bg-[var(--color-accent)]/10 text-[var(--color-accent)] border border-[var(--color-accent)]/30'
@@ -292,7 +328,7 @@ export default function FlowsPage() {
 
       {dataFieldCount > 0 && (
         <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-5 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <span className="text-xs text-[var(--color-text-muted)] uppercase tracking-wider font-mono">Datos de prueba</span>
               <span className="text-[10px] text-[var(--color-text-muted)]">(segun lo que requiera el flujo)</span>
@@ -314,7 +350,7 @@ export default function FlowsPage() {
               </button>
             </div>
           </div>
-          <div className={`grid gap-3 ${dataFieldCount <= 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {needsCards && (
               <div>
                 <label className="text-[10px] text-[var(--color-text-muted)] font-mono mb-1 flex items-center gap-1.5">
@@ -343,12 +379,8 @@ export default function FlowsPage() {
               </div>
             )}
             {needsParams && (
-              <div className="col-span-2">
-                <label className="text-[10px] text-[var(--color-text-muted)] font-mono mb-1 flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-danger)]" />
-                  Parametros CM85 (obligatorio) — Formato: BIN,modelo,fecha
-                </label>
-                <input className="w-full bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-3 py-2 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] font-mono" placeholder="423216,VISA CLASICA,2025/09/17" />
+              <div className="col-span-full rounded border border-[var(--color-border)] bg-[var(--color-bg-tertiary)] px-3 py-2 text-xs text-[var(--color-text-muted)]">
+                Los modulos con parametros usan su fixture CSV configurado. Para reemplazarlo, carga el archivo desde la pantalla del modulo.
               </div>
             )}
           </div>
@@ -424,7 +456,7 @@ export default function FlowsPage() {
         {steps.map((step, i) => (
           <div
             key={step.code}
-            className={`flex items-center justify-between bg-[var(--color-bg-secondary)] border rounded-lg p-4 transition-all duration-200 ${
+            className={`flex flex-col gap-4 bg-[var(--color-bg-secondary)] border rounded-lg p-4 transition-all duration-200 sm:flex-row sm:items-center sm:justify-between ${
               step.status === 'running'
                 ? 'border-[var(--color-info)] shadow-[0_0_15px_rgba(88,166,255,0.2)] scale-[1.01]'
                 : step.status === 'done'
@@ -457,7 +489,7 @@ export default function FlowsPage() {
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
               {!step.implemented && <span className="text-[10px] text-[var(--color-warning)] bg-[#3d2e00] px-2 py-0.5 rounded font-mono">PENDIENTE</span>}
               {step.status === 'done' && <span className="text-[10px] text-[var(--color-accent)] bg-[var(--color-accent)]/10 px-2 py-0.5 rounded font-mono">EXITO</span>}
               <button
@@ -495,4 +527,9 @@ export default function FlowsPage() {
       )}
     </div>
   );
+}
+
+export default function FlowsPage() {
+  const { flowId } = useParams<{ flowId?: string }>();
+  return <FlowsContent key={flowId || 'catalog'} flowId={flowId} />;
 }
