@@ -6,7 +6,12 @@ data‑testids o textos visibles en la aplicación. Centralizar la
 navegación evita duplicar la lógica de localización de elementos.
 """
 
-from playwright.sync_api import Page, expect
+import re
+
+from playwright.sync_api import Page
+
+
+MODULE_CODE_PATTERN = re.compile(r"(?:CM[A-Z0-9]{2}|WS\d{2}|MD\d{2})")
 
 
 class MenuPage:
@@ -14,6 +19,13 @@ class MenuPage:
 
     def __init__(self, page: Page) -> None:
         self.page = page
+
+    def open_module(self, module_code: str) -> None:
+        """Abre cualquier modulo soportado usando un codigo CMS validado."""
+        normalized_code = (module_code or "").strip().upper()
+        if not MODULE_CODE_PATTERN.fullmatch(normalized_code):
+            raise ValueError(f"Codigo de modulo invalido: {module_code!r}")
+        self._open_menu_item(normalized_code)
 
     def _open_menu_item(self, text: str) -> None:
         """

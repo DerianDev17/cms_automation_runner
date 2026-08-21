@@ -48,6 +48,7 @@ FLOWS_DATA = [
             {"code": "CM13", "name": "Activacion", "order": 4},
             {"code": "CM63", "name": "Desbloqueo", "order": 5},
             {"code": "CMC2", "name": "Reposicion Anuladas", "order": 6},
+            {"code": "CM35", "name": "Parametros de Costos", "order": 7},
         ],
     },
     {

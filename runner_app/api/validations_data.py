@@ -139,6 +139,18 @@ VALIDATIONS: dict[str, dict] = {
         ],
         "expected_result": "Se genera el reporte de trazabilidad mostrando el historial completo de la tarjeta.",
     },
+    "CM35": {
+        "name": "Parametros de Costos",
+        "description": "Verifica que la configuracion de tarifas de emision este disponible por tipo de tarjeta y cliente.",
+        "steps": [
+            "Ingresar al CMS y abrir el modulo CM35",
+            "Verificar que se muestre la pantalla Parametros de Costos",
+            "Validar que existan parametros seleccionables de configuracion",
+            "Validar que se muestren los campos editables de tarifas",
+            "Capturar la vista final como evidencia sin alterar las tarifas globales",
+        ],
+        "expected_result": "La configuracion de costos de emision se muestra con sus parametros y tarifas editables.",
+    },
     "CM44": {
         "name": "Reimpresion de Solicitudes",
         "description": "Permite reimprimir la solicitud de tarjeta de debito o el documento de entrega.",
