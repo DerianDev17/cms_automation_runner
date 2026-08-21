@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import type { ExecutionResult } from '../types';
 
 export default function HistoryPage() {
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<ExecutionResult[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

@@ -52,3 +52,95 @@ export interface Credentials {
   office: string;
   base_url: string;
 }
+
+export interface ExecutionRequest {
+  module_code: string;
+  credentials: Credentials;
+  test_cards?: string;
+  test_accounts?: string;
+  test_clients?: string;
+}
+
+export interface BatchExecutionResponse {
+  total: number;
+  results: ExecutionResult[];
+}
+
+export interface EvidenceRun {
+  run_id: string;
+  has_summary: boolean;
+}
+
+export interface EvidenceList {
+  run_id: string;
+  files: EvidenceFile[];
+}
+
+export interface DataUploadResponse {
+  message: string;
+  path: string;
+}
+
+export interface ParsedStep {
+  action: string;
+  selector: string | null;
+  value: string | null;
+  frame_name: string | null;
+  retry_on_blur: boolean;
+  wait_after_ms: number;
+  description: string;
+}
+
+export interface ParseStepsResponse {
+  module_code: string;
+  steps: ParsedStep[];
+}
+
+export interface StepExecutionItem {
+  step: number;
+  status: string;
+  action: string;
+  selector?: string | null;
+  screenshot?: string;
+  error?: string;
+  reason?: string;
+}
+
+export interface StepExecutionResponse {
+  status: string;
+  results: StepExecutionItem[];
+  stdout?: string;
+  stderr?: string;
+  reason?: string;
+}
+
+export interface TestDataInput {
+  cards?: string;
+  accounts?: string;
+  clients?: string;
+}
+
+export interface TestDataUploadResponse {
+  filename: string;
+  columns: string[];
+  total_rows: number;
+  cards: string[];
+  accounts: string[];
+  clients: string[];
+  preview: Record<string, string>[];
+}
+
+export interface ExcelPreviewCase {
+  identifier: string;
+  module: string;
+  name: string;
+  description: string;
+  implemented: boolean;
+  reason: string;
+}
+
+export interface ExcelPreviewResponse {
+  total: number;
+  automated: number;
+  cases: ExcelPreviewCase[];
+}

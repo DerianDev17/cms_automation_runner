@@ -1,19 +1,12 @@
 import { useState } from 'react';
-import { api } from '../services/api';
-
-interface PreviewCase {
-  identifier: string;
-  module: string;
-  name: string;
-  description: string;
-  implemented: boolean;
-}
+import { api, getErrorMessage } from '../services/api';
+import type { ExcelPreviewCase, ExecutionResult } from '../types';
 
 export default function ExcelRunnerPage() {
   const [file, setFile] = useState<File | null>(null);
   const [credentials, setCredentials] = useState({ username: '', password: '', office: '0001', base_url: '' });
-  const [cases, setCases] = useState<PreviewCase[]>([]);
-  const [results, setResults] = useState<any[]>([]);
+  const [cases, setCases] = useState<ExcelPreviewCase[]>([]);
+  const [results, setResults] = useState<ExecutionResult[]>([]);
   const [running, setRunning] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
@@ -25,14 +18,11 @@ export default function ExcelRunnerPage() {
     if (!file) return;
     setStatusMsg('Procesando Excel...');
     try {
-      const form = new FormData();
-      form.append('excel_file', file);
-      const res = await fetch('/api/excel/preview', { method: 'POST', body: form });
-      const data = await res.json();
-      setCases(data.cases || []);
-      setStatusMsg(`${data.total || 0} casos detectados`);
-    } catch (e: any) {
-      setStatusMsg(`Error: ${e.message}`);
+      const response = await api.excel.preview(file);
+      setCases(response.cases);
+      setStatusMsg(`${response.total} casos detectados`);
+    } catch (error: unknown) {
+      setStatusMsg(`Error: ${getErrorMessage(error)}`);
     }
   };
 
@@ -41,16 +31,15 @@ export default function ExcelRunnerPage() {
     const automatedCases = cases.filter((c) => c.implemented);
     const modules = automatedCases.map((c) => ({
       module_code: c.module,
-      test_path: getTestPathForModule(c.module),
       credentials,
     }));
 
     try {
       const res = await api.executions.runBatch(modules);
-      setResults(res.results || []);
+      setResults(res.results);
       setStatusMsg(`Ejecucion completada: ${res.results.length} modulos`);
-    } catch (e: any) {
-      setStatusMsg(`Error: ${e.message}`);
+    } catch (error: unknown) {
+      setStatusMsg(`Error: ${getErrorMessage(error)}`);
     }
     setRunning(false);
   };
@@ -169,23 +158,4 @@ export default function ExcelRunnerPage() {
       </div>
     </div>
   );
-}
-
-function getTestPathForModule(code: string): string {
-  const map: Record<string, string> = {
-    CM14: 'tests/e2e/test_cm14_trazabilidad_tarjetas.py',
-    CM16: 'tests/e2e/test_cm16_tarjetas_por_cuentas.py',
-    CM18: 'tests/e2e/test_cm18_reporte_tarjetas_por_opcion.py',
-    CM19: 'tests/e2e/test_cm19_historial_tarjetas_debito.py',
-    CM21: 'tests/e2e/test_cm21_reporte_consultas_clave.py',
-    CM22: 'tests/e2e/test_cm22_reporte_tarjetas_por_procesos.py',
-    CM44: 'tests/e2e/test_cm44_reimpresion_documentos.py',
-    CM45: 'tests/e2e/test_cm45_personal.py',
-    CM46: 'tests/e2e/test_cm46_reporte_lotes_pendientes.py',
-    CM60: 'tests/e2e/test_cm60_reporte_tarjetas_canceladas.py',
-    CM85: 'tests/e2e/test_cm85_reporte_tarjetas_emitidas.py',
-    WS01: 'tests/e2e/test_ws01_movimientos_switch.py',
-    WS02: 'tests/e2e/test_ws02_consulta_transacciones_switch.py',
-  };
-  return map[code] || '';
 }

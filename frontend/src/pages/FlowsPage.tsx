@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api } from '../services/api';
-import type { FlowInfo, ModuleInfo } from '../types';
+import { api, getErrorMessage } from '../services/api';
+import type { FlowInfo, ModuleInfo, ParsedStep } from '../types';
 
 interface StepState {
   code: string;
@@ -30,7 +30,7 @@ export default function FlowsPage() {
   const [log, setLog] = useState<string[]>([]);
   const [uploadingData, setUploadingData] = useState(false);
   const [parsingSteps, setParsingSteps] = useState(false);
-  const [parsedSteps, setParsedSteps] = useState<any[]>([]);
+  const [parsedSteps, setParsedSteps] = useState<ParsedStep[]>([]);
   const [stepDescription, setStepDescription] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -44,7 +44,7 @@ export default function FlowsPage() {
       api.flows.get(flowId).then((f) => {
         setSelectedFlow(f);
         setSteps(
-          f.steps.map((s: any) => {
+          f.steps.map((s) => {
             const mod = modules.find((m) => m.code === s.code);
             return {
               code: s.code,
@@ -64,16 +64,13 @@ export default function FlowsPage() {
     if (!file) return;
     setUploadingData(true);
     try {
-      const form = new FormData();
-      form.append('excel_file', file);
-      const res = await fetch('/api/testdata/parse', { method: 'POST', body: form });
-      const data = await res.json();
+      const data = await api.testData.parse(file);
       if (data.cards?.length) setTestCards(data.cards.join(', '));
       if (data.accounts?.length) setTestAccounts(data.accounts.map((a: string) => `${a}:AH`).join(', '));
       if (data.clients?.length) setTestClients(data.clients.join(', '));
       setLog((prev) => [...prev, `[OK] Datos cargados: ${data.cards?.length || 0} tarjetas, ${data.accounts?.length || 0} cuentas, ${data.clients?.length || 0} cedulas`]);
-    } catch (err: any) {
-      setLog((prev) => [...prev, `[ERROR] ${err.message}`]);
+    } catch (error: unknown) {
+      setLog((prev) => [...prev, `[ERROR] ${getErrorMessage(error)}`]);
     }
     setUploadingData(false);
   };
@@ -86,8 +83,8 @@ export default function FlowsPage() {
       const result = await api.steps.parse({ description: stepDescription, module_code: firstModule });
       setParsedSteps(result.steps || []);
       setLog((prev) => [...prev, `[OK] Pasos parseados: ${result.steps?.length || 0} acciones detectadas`]);
-    } catch (err: any) {
-      setLog((prev) => [...prev, `[ERROR] Parseo: ${err.message}`]);
+    } catch (error: unknown) {
+      setLog((prev) => [...prev, `[ERROR] Parseo: ${getErrorMessage(error)}`]);
     }
     setParsingSteps(false);
   };
@@ -105,14 +102,14 @@ export default function FlowsPage() {
         test_data: { cards: testCards, accounts: testAccounts, clients: testClients },
       });
       if (result.results) {
-        result.results.forEach((r: any) => {
+        result.results.forEach((r) => {
           const statusIcon = r.status === 'ok' ? 'OK' : 'FAIL';
           setLog((prev) => [...prev, `  [${statusIcon}] Step ${r.step}: ${r.action} ${r.selector || ''} — ${r.error || r.reason || ''}`]);
         });
       }
       setLog((prev) => [...prev, `=== Fin ejecucion pasos: ${result.status} ===`]);
-    } catch (err: any) {
-      setLog((prev) => [...prev, `[ERROR] Ejecucion pasos: ${err.message}`]);
+    } catch (error: unknown) {
+      setLog((prev) => [...prev, `[ERROR] Ejecucion pasos: ${getErrorMessage(error)}`]);
     }
     setIsRunning(false);
   };
@@ -125,13 +122,9 @@ export default function FlowsPage() {
     setSteps((prev) => prev.map((s, i) => (i === stepIndex ? { ...s, status: 'running' } : s)));
     setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${currentRepeat + 1}] ${step.code} - ${step.name}`]);
 
-    const mod = modules.find((m) => m.code === step.code);
-    const testPath = mod ? `tests/e2e/${getTestFile(mod.code)}` : '';
-
     try {
       const result = await api.executions.run({
         module_code: step.code,
-        test_path: testPath,
         credentials,
         test_cards: testCards,
         test_accounts: testAccounts,
@@ -145,10 +138,11 @@ export default function FlowsPage() {
             : s
         )
       );
-    } catch (e: any) {
-      setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${currentRepeat + 1}] ${step.code}: ERROR - ${e.message}`]);
+    } catch (error: unknown) {
+      const message = getErrorMessage(error);
+      setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${currentRepeat + 1}] ${step.code}: ERROR - ${message}`]);
       setSteps((prev) =>
-        prev.map((s, i) => (i === stepIndex ? { ...s, status: 'error', result: e.message } : s))
+        prev.map((s, i) => (i === stepIndex ? { ...s, status: 'error', result: message } : s))
       );
     }
   };
@@ -497,27 +491,4 @@ export default function FlowsPage() {
       )}
     </div>
   );
-}
-
-function getTestFile(code: string): string {
-  const map: Record<string, string> = {
-    CM01: 'test_cm01_solicitud.py', CM02: 'test_cm02_adicional.py', CM03: 'test_cm03_entrega.py',
-    CM04: 'test_cm04_suspension.py', CM06: 'test_cm06_mantenimiento.py', CM07: 'test_cm07_recepcion.py',
-    CM08: 'test_cm08_renovacion.py', CM10: 'test_cm10_emision.py', CM11: 'test_cm11_cambio_clave.py',
-    CM13: 'test_cm13_activacion.py', CM14: 'test_cm14_trazabilidad_tarjetas.py',
-    CM16: 'test_cm16_tarjetas_por_cuentas.py', CM17: 'test_cm17_costos.py',
-    CM18: 'test_cm18_reporte_tarjetas_por_opcion.py', CM19: 'test_cm19_historial_tarjetas_debito.py',
-    CM21: 'test_cm21_reporte_consultas_clave.py', CM22: 'test_cm22_reporte_tarjetas_por_procesos.py',
-    CM44: 'test_cm44_reimpresion_documentos.py', CM45: 'test_cm45_personal.py',
-    CM46: 'test_cm46_reporte_lotes_pendientes.py', CM60: 'test_cm60_reporte_tarjetas_canceladas.py',
-    CM63: 'test_cm63_desbloqueo.py', CM70: 'test_cm70_innominada.py',
-    CM83: 'test_cm83_cupos_oficina.py', CM85: 'test_cm85_reporte_tarjetas_emitidas.py',
-    CM86: 'test_cm86_impresion_innominada.py', CM87: 'test_cm87_historia_oficina.py',
-    CM88: 'test_cm88_anuladas_suspendidas.py', CM89: 'test_cm89_vencer.py',
-    CM97: 'test_cm97_bin.py', CMA4: 'test_cma4_emitidas_producto.py',
-    CMB7: 'test_cmb7_adicional_innominada.py', CMC2: 'test_cmc2_reposicion.py',
-    MD16: 'test_md16_autorizaciones.py',
-    WS01: 'test_ws01_movimientos_switch.py', WS02: 'test_ws02_consulta_transacciones_switch.py',
-  };
-  return map[code] || '';
 }
