@@ -15,6 +15,15 @@ from cms_automation.utils.selectors import (
     LOGIN_PASS_INPUT,
     LOGIN_USER_INPUT,
 )
+from cms_automation.utils.exceptions import AuthenticationError
+
+
+AUTHENTICATION_REJECTION_MESSAGES = (
+    "CREDENCIALES INCORRECTAS",
+    "HA EXCEDIDO EL NRO. DE INTENTOS FALLIDOS",
+    "USUARIO BLOQUEADO",
+    "USUARIO INACTIVO",
+)
 
 
 class LoginPage:
@@ -36,6 +45,7 @@ class LoginPage:
 
     def login(self, username: str, password: str, office: str, module: str | None = None) -> None:
         """Realiza el proceso de autenticación y espera a que cargue el menú principal."""
+        __tracebackhide__ = True
         if not office:
             raise ValueError("La oficina es obligatoria para iniciar sesion en el CMS")
 
@@ -46,4 +56,29 @@ class LoginPage:
             self.page.fill(LOGIN_MODULE_INPUT, module)
         self.page.locator(LOGIN_BUTTON).first.click()
         self.page.wait_for_load_state("networkidle", timeout=15_000)
-        self.page.wait_for_selector(f"#Sbar, {HOME_OPTION_INPUT}", timeout=15_000)
+
+        home_selector = f"#Sbar, {HOME_OPTION_INPUT}"
+        self.page.wait_for_function(
+            """
+            ({ homeSelector, rejectionMessages }) => {
+                const bodyText = (document.body?.innerText || '').toUpperCase();
+                return document.querySelector(homeSelector)
+                    || rejectionMessages.some(message => bodyText.includes(message));
+            }
+            """,
+            arg={
+                "homeSelector": home_selector,
+                "rejectionMessages": AUTHENTICATION_REJECTION_MESSAGES,
+            },
+            timeout=15_000,
+        )
+
+        body_text = self.page.locator("body").inner_text().upper()
+        rejection = next(
+            (message for message in AUTHENTICATION_REJECTION_MESSAGES if message in body_text),
+            None,
+        )
+        if rejection:
+            raise AuthenticationError(f"El CMS rechazo el inicio de sesion: {rejection}")
+
+        self.page.wait_for_selector(home_selector, timeout=15_000)
