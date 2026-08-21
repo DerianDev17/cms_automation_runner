@@ -94,6 +94,14 @@ export interface EvidenceList {
   files: EvidenceFile[];
 }
 
+export interface ValidationInfo {
+  code: string;
+  name: string;
+  description: string;
+  steps: string[];
+  expected_result: string;
+}
+
 export interface DataUploadResponse {
   message: string;
   path: string;

@@ -1,12 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { LoadingState, PageState } from '../components/ui/PageState';
+import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api } from '../services/api';
-
-interface EvidenceFile {
-  name: string;
-  relative_path: string;
-  size: number;
-  suffix: string;
-}
+import type { EvidenceFile } from '../types';
 
 interface RunInfo {
   run_id: string;
@@ -15,40 +11,30 @@ interface RunInfo {
 }
 
 export default function EvidencePage() {
-  const [runs, setRuns] = useState<RunInfo[]>([]);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [expandedRun, setExpandedRun] = useState<string | null>(null);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const loadRuns = useCallback(async (): Promise<RunInfo[]> => {
+    const runList = await api.evidence.runs();
+    const enriched = await Promise.all(
+      runList.map(async (run) => {
+        const data = await api.evidence.list(run.run_id);
+        const files = data.files || [];
+        const modules: Record<string, EvidenceFile[]> = {};
 
-  useEffect(() => {
-    api.evidence.runs().then(async (runList) => {
-      const enriched: RunInfo[] = [];
-      for (const r of runList) {
-        try {
-          const data = await api.evidence.list(r.run_id);
-          const files: EvidenceFile[] = data.files || [];
-          const modules: Record<string, EvidenceFile[]> = {};
-          for (const f of files) {
-            const parts = f.relative_path.split('/');
-            if (parts.length >= 2) {
-              const mod = parts[1];
-              if (!modules[mod]) modules[mod] = [];
-              modules[mod].push(f);
-            } else {
-              if (!modules['_root']) modules['_root'] = [];
-              modules['_root'].push(f);
-            }
-          }
-          enriched.push({ run_id: r.run_id, files, modules });
-        } catch {
-          enriched.push({ run_id: r.run_id, files: [], modules: {} });
+        for (const file of files) {
+          const parts = file.relative_path.split('/');
+          const moduleName = parts.length >= 2 ? parts[1] : '_root';
+          (modules[moduleName] ??= []).push(file);
         }
-      }
-      setRuns(enriched.sort((a, b) => b.run_id.localeCompare(a.run_id)));
-      setLoading(false);
-    });
+
+        return { run_id: run.run_id, files, modules };
+      }),
+    );
+    return enriched.sort((a, b) => b.run_id.localeCompare(a.run_id));
   }, []);
+  const { data, error, loading, reload } = useAsyncResource(loadRuns);
+  const runs = data ?? [];
 
   const isImage = (suffix: string) => ['.png', '.jpg', '.jpeg'].includes(suffix);
   const isVideo = (suffix: string) => ['.webm', '.mp4'].includes(suffix);
@@ -57,7 +43,19 @@ export default function EvidencePage() {
   const totalFiles = runs.reduce((sum, r) => sum + r.files.length, 0);
   const totalModules = runs.reduce((sum, r) => sum + Object.keys(r.modules).length, 0);
 
-  if (loading) return <div className="animate-pulse text-[var(--color-accent)] text-lg font-mono p-8">Cargando evidencias...</div>;
+  if (loading) return <LoadingState label="Cargando evidencias..." />;
+
+  if (error) {
+    return (
+      <PageState
+        title="No se pudieron cargar las evidencias"
+        detail={error}
+        tone="danger"
+        actionLabel="REINTENTAR"
+        onAction={reload}
+      />
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -75,8 +73,8 @@ export default function EvidencePage() {
           <p className="text-xs text-[var(--color-text-muted)] mt-1">Las evidencias apareceran aqui tras ejecutar pruebas</p>
         </div>
       ) : (
-        <div className="flex gap-4">
-          <div className="w-72 flex-shrink-0 space-y-2">
+        <div className="flex flex-col gap-4 lg:flex-row">
+          <div className="w-full flex-shrink-0 space-y-2 lg:w-72">
             {runs.map((run) => (
               <div key={run.run_id}>
                 <button
@@ -131,7 +129,7 @@ export default function EvidencePage() {
             ))}
           </div>
 
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             {selectedFile ? (
               <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-4">
                 <div className="flex items-center justify-between mb-3">

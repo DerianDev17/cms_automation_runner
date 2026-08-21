@@ -17,6 +17,7 @@ import type {
   StepExecutionResponse,
   TestDataInput,
   TestDataUploadResponse,
+  ValidationInfo,
 } from '../types';
 
 const BASE = '';
@@ -84,6 +85,9 @@ export const api = {
     runs: () => get<EvidenceRun[]>('/api/evidence/runs'),
     list: (runId: string) => get<EvidenceList>(`/api/evidence/${encodeURIComponent(runId)}`),
     fileUrl: (path: string) => `${BASE}/api/evidence/file/${path.split('/').map(encodeURIComponent).join('/')}`,
+  },
+  validations: {
+    list: () => get<ValidationInfo[]>('/api/validations'),
   },
   data: {
     modules: () => get<string[]>('/api/data/modules'),

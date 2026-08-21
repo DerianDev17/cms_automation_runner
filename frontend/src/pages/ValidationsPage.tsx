@@ -1,29 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { LoadingState, PageState } from '../components/ui/PageState';
+import { useAsyncResource } from '../hooks/useAsyncResource';
+import { api } from '../services/api';
 
-interface Validation {
-  code: string;
-  name: string;
-  description: string;
-  steps: string[];
-  expected_result: string;
+function loadSavedChecks(): Record<string, boolean[]> {
+  try {
+    const saved = localStorage.getItem('cms_validations_checked');
+    return saved ? JSON.parse(saved) : {};
+  } catch {
+    return {};
+  }
 }
 
 export default function ValidationsPage() {
-  const [validations, setValidations] = useState<Validation[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [checked, setChecked] = useState<Record<string, boolean[]>>({});
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetch('/api/validations')
-      .then((r) => r.json())
-      .then((data) => {
-        setValidations(data);
-        setLoading(false);
-        const saved = localStorage.getItem('cms_validations_checked');
-        if (saved) setChecked(JSON.parse(saved));
-      });
-  }, []);
+  const [checked, setChecked] = useState<Record<string, boolean[]>>(loadSavedChecks);
+  const loadValidations = useCallback(() => api.validations.list(), []);
+  const { data, error, loading, reload } = useAsyncResource(loadValidations);
+  const validations = data ?? [];
 
   const toggleStep = (code: string, stepIndex: number, total: number) => {
     setChecked((prev) => {
@@ -53,7 +47,19 @@ export default function ValidationsPage() {
 
   const sel = validations.find((v) => v.code === selected);
 
-  if (loading) return <div className="animate-pulse text-[var(--color-accent)] text-lg font-mono p-8">Cargando validaciones...</div>;
+  if (loading) return <LoadingState label="Cargando validaciones..." />;
+
+  if (error) {
+    return (
+      <PageState
+        title="No se pudieron cargar las validaciones"
+        detail={error}
+        tone="danger"
+        actionLabel="REINTENTAR"
+        onAction={reload}
+      />
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -64,15 +70,18 @@ export default function ValidationsPage() {
         </p>
       </header>
 
-      <div className="flex gap-4">
-        <div className="w-64 flex-shrink-0 space-y-1">
+      {validations.length === 0 ? (
+        <PageState title="No hay validaciones configuradas" />
+      ) : (
+      <div className="flex flex-col gap-4 lg:flex-row">
+        <div className="flex w-full flex-shrink-0 gap-2 overflow-x-auto pb-1 lg:block lg:w-64 lg:space-y-1 lg:overflow-visible lg:pb-0">
           {validations.map((v) => {
             const pct = getProgress(v.code, v.steps.length);
             return (
               <button
                 key={v.code}
                 onClick={() => setSelected(v.code)}
-                className={`w-full text-left px-3 py-2 rounded text-xs transition-all flex items-center justify-between ${
+                className={`flex min-w-56 items-center justify-between rounded px-3 py-2 text-left text-xs transition-all lg:w-full lg:min-w-0 ${
                   selected === v.code
                     ? 'bg-[var(--color-accent)]/10 text-[var(--color-accent)] border border-[var(--color-accent-dim)]'
                     : pct === 100
@@ -94,7 +103,7 @@ export default function ValidationsPage() {
           })}
         </div>
 
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           {sel ? (
             <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-6 space-y-6">
               <div className="flex items-center justify-between">
@@ -171,6 +180,7 @@ export default function ValidationsPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

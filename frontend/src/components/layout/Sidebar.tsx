@@ -18,7 +18,7 @@ interface SidebarProps {
 
 export default function Sidebar({ apiHealth }: SidebarProps) {
   return (
-    <aside className="fixed inset-x-0 bottom-0 z-50 flex h-[4.75rem] flex-col border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)]/96 shadow-[0_-16px_40px_rgba(0,0,0,0.28)] backdrop-blur-xl lg:inset-y-0 lg:left-0 lg:right-auto lg:h-screen lg:w-64 lg:border-r lg:border-t-0 lg:shadow-none">
+    <aside className="fixed inset-x-0 bottom-0 z-50 flex h-[4.75rem] flex-col overflow-hidden border-t border-[var(--color-border)] bg-[var(--color-bg-secondary)]/96 shadow-[0_-16px_40px_rgba(0,0,0,0.28)] backdrop-blur-xl lg:inset-y-0 lg:left-0 lg:right-auto lg:h-screen lg:w-64 lg:border-r lg:border-t-0 lg:shadow-none">
       <div className="hidden border-b border-[var(--color-border)] px-6 py-7 lg:block">
         <h1 className="font-mono text-sm font-bold uppercase tracking-[0.27em] text-[var(--color-accent)]">
           CMS Runner

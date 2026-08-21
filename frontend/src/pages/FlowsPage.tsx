@@ -240,7 +240,7 @@ function FlowsContent({ flowId }: { flowId?: string }) {
             >
               <h4 className="text-sm font-semibold">{flow.name}</h4>
               <p className="text-xs text-[var(--color-text-secondary)] mt-1">{flow.description}</p>
-              <div className="mt-2 flex gap-1">
+              <div className="mt-2 flex flex-wrap gap-1">
                 {flow.steps.map((s) => (
                   <span key={s.code} className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--color-bg-tertiary)] text-[var(--color-text-muted)] font-mono">
                     {s.code}
