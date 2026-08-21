@@ -6,9 +6,6 @@ de la misma mediante el botón correspondiente.
 
 from __future__ import annotations
 
-from datetime import datetime
-from pathlib import Path
-
 from playwright.sync_api import Page
 
 from pages.base_webforms_page import BaseWebFormsPage
@@ -71,20 +68,7 @@ class CM63DesbloqueoPage(BaseWebFormsPage):
             raise ElementNotFoundError(f"Error al desbloquear tarjeta en CM63: {str(e)}")
 
     def capture_evidencia(self, label: str) -> str:
-        """Captura un screenshot de evidencia y retorna la ruta del archivo.
-
-        Args:
-            label: Etiqueta descriptiva para el nombre del archivo.
-
-        Returns:
-            str: Ruta absoluta del archivo de evidencia generado.
-        """
-        evidencias_dir = Path(__file__).resolve().parent.parent / "evidencias"
-        evidencias_dir.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        path = evidencias_dir / f"cm63_{label}_{timestamp}.png"
-        self.page.screenshot(path=str(path), full_page=True)
-        return str(path)
+        return self.capture_evidence("CM63", label)
 
     def load_card_from_runtime(self) -> str:
         """Carga el número de tarjeta desde los datos runtime (TEST_CARDS).
