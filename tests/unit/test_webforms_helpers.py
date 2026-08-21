@@ -116,6 +116,41 @@ class _FakeClickTarget:
         self.calls.append(("target_click",))
 
 
+class _FakeSelectLocator:
+    def __init__(self, selector, options_by_selector):
+        self.selector = selector
+        self.options_by_selector = options_by_selector
+
+    def count(self):
+        base_selector = self.selector.removesuffix(" option")
+        return int(base_selector in self.options_by_selector)
+
+    def all_text_contents(self):
+        base_selector = self.selector.removesuffix(" option")
+        return self.options_by_selector.get(base_selector, [])
+
+
+class _FakeSelectFrame:
+    def __init__(self, options_by_selector, *, timeout=False):
+        self.options_by_selector = options_by_selector
+        self.timeout = timeout
+        self.calls = []
+
+    def locator(self, selector):
+        return _FakeSelectLocator(selector, self.options_by_selector)
+
+    def evaluate(self, script, args):
+        self.calls.append(("evaluate", args))
+
+    def wait_for_load_state(self, state, timeout):
+        self.calls.append(("wait_for_load_state", state, timeout))
+        if self.timeout:
+            raise PWTimeout("timeout")
+
+    def wait_for_timeout(self, timeout):
+        self.calls.append(("wait_for_timeout", timeout))
+
+
 def test_get_module_frame_waits_for_iframe_and_ready_selector():
     page = _FakePage()
     helper = BaseWebFormsPage(page)
@@ -142,6 +177,71 @@ def test_common_selectors_include_webforms_submit_controls():
     assert "#ctl00_maincontent_BtnConsultar" in CommonSelectors.BTN_CONSULTAR
     assert "input[type='submit'][value='Aceptar']" == CommonSelectors.INPUT_SUBMIT_ACEPTAR
     assert "Ha ocurrido un error" in CommonSelectors.ERROR_BANNER
+
+
+def test_select_option_with_fallback_uses_matching_selector():
+    frame = _FakeSelectFrame({"#secondary": ["Todas", "Banco Uno"]})
+    helper = BaseWebFormsPage(_FakePage())
+
+    selected = helper.select_option_with_fallback(
+        frame,
+        ["#primary", "#secondary"],
+        "Banco Uno",
+        module_code="CM17",
+        field_name="Entidad",
+    )
+
+    assert selected == "Banco Uno"
+    assert ("evaluate", ["#secondary", "Banco Uno"]) in frame.calls
+
+
+def test_select_option_with_fallback_uses_first_discovered_option(capsys):
+    frame = _FakeSelectFrame({"#secondary": ["Todas", "Banco Uno"]})
+    helper = BaseWebFormsPage(_FakePage())
+
+    selected = helper.select_option_with_fallback(
+        frame,
+        ["#primary", "#secondary"],
+        "No existe",
+        module_code="CM88",
+        field_name="Entidad",
+    )
+
+    assert selected == "Todas"
+    assert ("evaluate", ["#secondary", "Todas"]) in frame.calls
+    assert "Usando 'Todas'" in capsys.readouterr().out
+
+
+def test_select_option_with_fallback_skips_missing_selects(capsys):
+    frame = _FakeSelectFrame({})
+    helper = BaseWebFormsPage(_FakePage())
+
+    selected = helper.select_option_with_fallback(
+        frame,
+        ["#missing"],
+        "Todas",
+        module_code="MD16",
+        field_name="Entidad",
+    )
+
+    assert selected is None
+    assert not frame.calls
+    assert "sin opciones" in capsys.readouterr().out
+
+
+def test_select_option_with_fallback_waits_after_network_timeout():
+    frame = _FakeSelectFrame({"#entity": ["Todas"]}, timeout=True)
+    helper = BaseWebFormsPage(_FakePage())
+
+    helper.select_option_with_fallback(
+        frame,
+        ["#entity"],
+        "Todas",
+        module_code="CM97",
+        field_name="Entidad",
+    )
+
+    assert ("wait_for_timeout", 3_000) in frame.calls
 
 
 def test_click_and_capture_popup_saves_report_and_returns_path(tmp_path, monkeypatch):

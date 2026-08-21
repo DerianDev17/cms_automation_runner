@@ -10,6 +10,7 @@ from pathlib import Path
 from playwright.sync_api import Page, TimeoutError as PWTimeout
 
 from cms_automation.utils.selectors import CommonSelectors, get_iframe_selector
+from cms_automation.utils.test_data import discover_select_options
 
 
 class AppErrorDetected(Exception):
@@ -64,6 +65,71 @@ class BaseWebFormsPage:
         error = frame.locator(CommonSelectors.ERROR_BANNER)
         if error.count() > 0:
             raise AppErrorDetected("El CMS mostro un mensaje de error en pantalla")
+
+    def select_option_with_fallback(
+        self,
+        frame,
+        selectors: list[str],
+        label_text: str,
+        *,
+        module_code: str,
+        field_name: str,
+    ) -> str | None:
+        """Selecciona una opcion WebForms y usa la primera disponible como respaldo."""
+        last_options: list[str] = []
+        last_selector: str | None = None
+
+        for selector in selectors:
+            try:
+                if frame.locator(selector).count() == 0:
+                    continue
+                options = discover_select_options(frame, selector)
+            except Exception:
+                continue
+
+            last_options = options
+            last_selector = selector
+            if label_text in options:
+                self._select_webforms_option(frame, selector, label_text)
+                return label_text
+
+        if last_options and last_selector:
+            fallback = last_options[0]
+            print(
+                f"[{module_code}] {field_name} '{label_text}' no disponible. "
+                f"Usando '{fallback}'."
+            )
+            self._select_webforms_option(frame, last_selector, fallback)
+            return fallback
+
+        print(f"[{module_code}] {field_name} sin opciones - saltando.")
+        return None
+
+    @staticmethod
+    def _select_webforms_option(frame, selector: str, text: str) -> None:
+        """Selecciona por texto y dispara el postback esperado por ASP.NET."""
+        frame.evaluate(
+            """
+            ([selector, text]) => {
+                const select = document.querySelector(selector);
+                if (!select) return;
+                const options = Array.from(select.options);
+                const match = options.find((option) => option.text.trim().startsWith(text))
+                    || options.find((option) => option.text.includes(text));
+                if (!match) return;
+                select.value = match.value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                if (typeof __doPostBack === 'function' && select.name) {
+                    __doPostBack(select.name, '');
+                }
+            }
+            """,
+            [selector, text],
+        )
+        try:
+            frame.wait_for_load_state("networkidle", timeout=10_000)
+        except PWTimeout:
+            frame.wait_for_timeout(3_000)
 
     def capture_evidence(self, module_code: str, label: str, *, full_page: bool = True) -> str:
         """Captura evidencia con nombre consistente por modulo."""

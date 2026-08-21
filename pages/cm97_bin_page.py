@@ -5,12 +5,11 @@ Permite consultar tarjetas filtradas por número de BIN bancario.
 
 from __future__ import annotations
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
 from pathlib import Path
 from pages.base_webforms_page import BaseWebFormsPage
 from utils.exceptions import ElementNotFoundError, ReportGenerationError
 from utils.selectors import CommonSelectors
-from utils.test_data import DataUnavailable, discover_select_options
 
 
 class CM97BinPage(BaseWebFormsPage):
@@ -33,75 +32,34 @@ class CM97BinPage(BaseWebFormsPage):
     def set_filters(self, bin_label: str = "Todos") -> None:
         """Configura los selects de Entidad, Bines y Grupos dentro del iframe.
 
-        Usa descubrimiento progresivo: lee las opciones reales del DOM y lanza
-        ``DataUnavailable`` si la opcion esperada no esta disponible.
+        Usa descubrimiento progresivo y una opcion de respaldo si la esperada
+        no esta disponible.
 
         Args:
             bin_label: Etiqueta del BIN a seleccionar en el combo CboBines
         """
         frame = self._get_frame()
 
-        def _try_select(selectors: list[str], label_text: str, field_name: str) -> None:
-            last_options: list[str] = []
-            for sel in selectors:
-                try:
-                    sel_loc = frame.locator(sel)
-                    if sel_loc.count() == 0:
-                        continue
-                except Exception:
-                    continue
-
-                try:
-                    options = discover_select_options(frame, sel)
-                    last_options = options
-                except Exception:
-                    continue
-
-                if label_text in options:
-                    _select_by_js(frame, sel, label_text)
-                    return
-
-            if last_options:
-                fallback = last_options[0]
-                print(f"[CM97] {field_name} '{label_text}' no disponible. Usando '{fallback}'.")
-                _select_by_js(frame, selectors[0], fallback)
-                return
-
-            print(f"[CM97] {field_name} sin opciones - saltando.")
-
-        def _select_by_js(f, selector: str, text: str) -> None:
-            escaped = text.replace("'", "\\'")
-            f.evaluate(f"""
-                (function() {{
-                    var sel = document.querySelector('{selector}');
-                    if (!sel) return;
-                    var opts = Array.from(sel.options);
-                    var match = opts.find(function(o) {{ return o.text.trim().indexOf('{escaped}') === 0; }});
-                    if (!match) match = opts.find(function(o) {{ return o.text.indexOf('{escaped}') >= 0; }});
-                    if (!match) return;
-                    sel.value = match.value;
-                    sel.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                    if (typeof __doPostBack === 'function' && sel.name) {{
-                        __doPostBack(sel.name.replace(/\$/g, '$'), '');
-                    }}
-                }})();
-            """)
-            try:
-                f.wait_for_load_state("networkidle", timeout=10_000)
-            except Exception:
-                f.wait_for_timeout(3000)
-
-        _try_select(
+        self.select_option_with_fallback(
+            frame,
             ["#ctl00_maincontent_CboEntidad", "select[name='ctl00$maincontent$CboEntidad']"],
-            "Todas", "Entidad"
+            "Todas",
+            module_code="CM97",
+            field_name="Entidad",
         )
-        _try_select(
+        self.select_option_with_fallback(
+            frame,
             ["#ctl00_maincontent_CboBines", "select[name='ctl00$maincontent$CboBines']"],
-            bin_label, "Bines"
+            bin_label,
+            module_code="CM97",
+            field_name="Bines",
         )
-        _try_select(
+        self.select_option_with_fallback(
+            frame,
             ["#ctl00_maincontent_CboGrupos", "select[name='ctl00$maincontent$CboGrupos']"],
-            "Todos", "Grupos"
+            "Todos",
+            module_code="CM97",
+            field_name="Grupos",
         )
 
     def generate_and_capture(

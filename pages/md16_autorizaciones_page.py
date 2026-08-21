@@ -6,12 +6,11 @@ y por estado, siguiendo el patrón de consulta similar a WS02.
 
 from __future__ import annotations
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page
 from pathlib import Path
 from pages.base_webforms_page import BaseWebFormsPage
 from utils.exceptions import ElementNotFoundError, ReportGenerationError
 from utils.selectors import CommonSelectors
-from utils.test_data import DataUnavailable, discover_select_options
 
 
 class MD16AutorizacionesPage(BaseWebFormsPage):
@@ -34,68 +33,24 @@ class MD16AutorizacionesPage(BaseWebFormsPage):
     def set_filters(self) -> None:
         """Configura los selects de Entidad y Canal dentro del iframe.
 
-        Usa descubrimiento progresivo: lee las opciones reales del DOM y lanza
-        ``DataUnavailable`` si la opcion esperada no esta disponible.
+        Usa descubrimiento progresivo y una opcion de respaldo si la esperada
+        no esta disponible.
         """
         frame = self._get_frame()
 
-        def _try_select(selectors: list[str], label_text: str, field_name: str) -> None:
-            last_options: list[str] = []
-            for sel in selectors:
-                try:
-                    sel_loc = frame.locator(sel)
-                    if sel_loc.count() == 0:
-                        continue
-                except Exception:
-                    continue
-
-                try:
-                    options = discover_select_options(frame, sel)
-                    last_options = options
-                except Exception:
-                    continue
-
-                if label_text in options:
-                    _select_by_js(frame, sel, label_text)
-                    return
-
-            if last_options:
-                fallback = last_options[0]
-                print(f"[MD16] {field_name} '{label_text}' no disponible. Usando '{fallback}'.")
-                _select_by_js(frame, selectors[0], fallback)
-                return
-
-            print(f"[MD16] {field_name} sin opciones - saltando.")
-
-        def _select_by_js(f, selector: str, text: str) -> None:
-            escaped = text.replace("'", "\\'")
-            f.evaluate(f"""
-                (function() {{
-                    var sel = document.querySelector('{selector}');
-                    if (!sel) return;
-                    var opts = Array.from(sel.options);
-                    var match = opts.find(function(o) {{ return o.text.trim().indexOf('{escaped}') === 0; }});
-                    if (!match) match = opts.find(function(o) {{ return o.text.indexOf('{escaped}') >= 0; }});
-                    if (!match) return;
-                    sel.value = match.value;
-                    sel.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                    if (typeof __doPostBack === 'function' && sel.name) {{
-                        __doPostBack(sel.name.replace(/\$/g, '$'), '');
-                    }}
-                }})();
-            """)
-            try:
-                f.wait_for_load_state("networkidle", timeout=10_000)
-            except Exception:
-                f.wait_for_timeout(3000)
-
-        _try_select(
+        self.select_option_with_fallback(
+            frame,
             ["#maincontent_CboEntidad", "select[name='maincontent$CboEntidad']"],
-            "Todas", "Entidad"
+            "Todas",
+            module_code="MD16",
+            field_name="Entidad",
         )
-        _try_select(
+        self.select_option_with_fallback(
+            frame,
             ["#maincontent_CboCanal", "select[name='maincontent$CboCanal']"],
-            "Todos", "Canal"
+            "Todos",
+            module_code="MD16",
+            field_name="Canal",
         )
 
     def consultar_y_capturar(
