@@ -24,3 +24,7 @@ TEST_DATA_ROOT = _configured_path(
     "CMS_RUNNER_DATA_DIR",
     PROJECT_ROOT / "tests" / "data",
 )
+JOB_STATE_PATH = _configured_path(
+    "CMS_RUNNER_JOB_STATE_FILE",
+    PROJECT_ROOT / "runtime" / "execution_jobs.json",
+)

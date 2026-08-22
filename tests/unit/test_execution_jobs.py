@@ -7,6 +7,8 @@ from runner_app import execution_runner
 from runner_app.api import executions
 from runner_app.execution_history import ExecutionHistoryStore
 from runner_app.execution_jobs import ExecutionJobManager, JobCapacityError
+from runner_app.execution_jobs import RESTART_ERROR
+from runner_app.execution_models import RunModuleResponse
 from runner_app.process_control import process_group_options
 
 
@@ -276,3 +278,44 @@ def test_cancelling_queued_job_releases_its_wait_without_a_free_slot():
 
     assert worker.is_alive() is False
     assert acquired_result == [False]
+
+
+def test_interrupted_job_is_recovered_as_failed_after_restart(tmp_path):
+    state_path = tmp_path / "runtime" / "jobs.json"
+    manager = ExecutionJobManager(state_path=state_path)
+    manager.create("run-1", "CM35", "test_cm35_parametros_costos")
+    manager.mark_running("run-1")
+
+    restored_manager = ExecutionJobManager(state_path=state_path)
+    restored = restored_manager.get("run-1")
+
+    assert restored is not None
+    assert restored.state == "FAILED"
+    assert restored.finished_at is not None
+    assert restored.error == RESTART_ERROR
+
+
+def test_completed_job_survives_manager_recreation(tmp_path):
+    state_path = tmp_path / "runtime" / "jobs.json"
+    manager = ExecutionJobManager(state_path=state_path)
+    manager.create("run-2", "CM35", None)
+    manager.mark_running("run-2")
+    manager.complete(
+        "run-2",
+        RunModuleResponse(
+            run_id="run-2",
+            module_code="CM35",
+            status="COMPLETO",
+            returncode=0,
+            stdout="ok",
+            stderr="",
+            timestamp="2026-08-22T10:00:00",
+        ),
+    )
+
+    restored = ExecutionJobManager(state_path=state_path).get("run-2")
+
+    assert restored is not None
+    assert restored.state == "COMPLETED"
+    assert restored.result is not None
+    assert restored.result.status == "COMPLETO"

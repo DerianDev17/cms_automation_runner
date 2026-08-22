@@ -142,6 +142,9 @@ solo informa estado, versión y si la autenticación está activa.
 Los límites del ejemplo permiten dos automatizaciones simultáneas, hasta diez
 trabajos pendientes, un máximo de treinta minutos por ejecución y conservan
 las cien ejecuciones completadas más recientes.
+El estado de la cola se persiste en `runtime/execution_jobs.json`; puede cambiarse
+con `CMS_RUNNER_JOB_STATE_FILE`. Ejecuta una sola instancia/worker del runner:
+la cancelación de Chromium necesita el manejador de proceso del worker que lo creó.
 Usa `/health/ready` como comprobación de disponibilidad: valida el frontend,
 el almacenamiento de evidencias y el navegador requerido por Playwright.
 

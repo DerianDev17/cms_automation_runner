@@ -26,6 +26,7 @@ from ..execution_runner import (
     run_cancellable_execution,
 )
 from ..execution_settings import ExecutionSettings
+from ..paths import JOB_STATE_PATH
 from ..readiness import browser_executable_available
 
 router = APIRouter()
@@ -38,6 +39,7 @@ HISTORY_STORE = ExecutionHistoryStore(
 JOB_MANAGER = ExecutionJobManager(
     max_concurrent_jobs=EXECUTION_SETTINGS.max_concurrent_jobs,
     max_pending_jobs=EXECUTION_SETTINGS.max_pending_jobs,
+    state_path=JOB_STATE_PATH,
 )
 
 

@@ -61,3 +61,4 @@ node_modules/
 /tests/e2e/videos/
 /tests/e2e/report.html
 /frontend/dist/
+/runtime/

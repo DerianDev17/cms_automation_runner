@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import subprocess
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from threading import Condition
 
 from .execution_models import ExecutionJobResponse, ExecutionJobState, RunModuleResponse
@@ -15,6 +18,8 @@ from .process_control import terminate_process_tree
 
 TERMINAL_STATES: set[ExecutionJobState] = {"COMPLETED", "FAILED", "CANCELLED"}
 ProcessTerminator = Callable[[subprocess.Popen[str]], None]
+logger = logging.getLogger(__name__)
+RESTART_ERROR = "Ejecucion interrumpida por reinicio del servicio"
 
 
 class JobCapacityError(RuntimeError):
@@ -48,6 +53,7 @@ class ExecutionJobManager:
         max_concurrent_jobs: int = 2,
         max_pending_jobs: int = 10,
         process_terminator: ProcessTerminator = terminate_process_tree,
+        state_path: str | Path | None = None,
     ) -> None:
         if max_concurrent_jobs < 1 or max_pending_jobs < max_concurrent_jobs:
             raise ValueError("Limites de ejecucion no validos")
@@ -55,9 +61,11 @@ class ExecutionJobManager:
         self.max_concurrent_jobs = max_concurrent_jobs
         self.max_pending_jobs = max_pending_jobs
         self.process_terminator = process_terminator
+        self.state_path = Path(state_path) if state_path is not None else None
         self._jobs: dict[str, _JobRecord] = {}
         self._condition = Condition()
         self._active_executions = 0
+        self._restore_jobs()
 
     def create(
         self, job_id: str, module_code: str, case_id: str | None
@@ -80,6 +88,7 @@ class ExecutionJobManager:
                 created_at=_now(),
             )
             self._jobs[job_id] = record
+            self._persist_jobs()
             return self._snapshot(record)
 
     def mark_running(self, job_id: str) -> bool:
@@ -88,8 +97,10 @@ class ExecutionJobManager:
             record.started_at = _now()
             if record.cancel_requested:
                 record.state = "CANCELLING"
+                self._persist_jobs()
                 return False
             record.state = "RUNNING"
+            self._persist_jobs()
             return True
 
     def bind_process(
@@ -121,6 +132,7 @@ class ExecutionJobManager:
                 record.state = "COMPLETED"
             else:
                 record.state = "FAILED"
+            self._persist_jobs()
             return self._snapshot(record)
 
     def fail(self, job_id: str, error: str) -> ExecutionJobResponse:
@@ -130,6 +142,7 @@ class ExecutionJobManager:
             record.finished_at = _now()
             record.error = error
             record.state = "CANCELLED" if record.cancel_requested else "FAILED"
+            self._persist_jobs()
             return self._snapshot(record)
 
     def get(self, job_id: str) -> ExecutionJobResponse | None:
@@ -149,6 +162,7 @@ class ExecutionJobManager:
             record.state = "CANCELLING"
             process = record.process
             snapshot = self._snapshot(record)
+            self._persist_jobs()
             self._condition.notify_all()
         if process and process.poll() is None:
             self.process_terminator(process)
@@ -200,6 +214,65 @@ class ExecutionJobManager:
         terminal.sort(key=lambda record: record.finished_at or record.created_at)
         for record in terminal[:overflow]:
             self._jobs.pop(record.job_id, None)
+
+    def _restore_jobs(self) -> None:
+        if self.state_path is None or not self.state_path.exists():
+            return
+        try:
+            payload = json.loads(self.state_path.read_text(encoding="utf-8"))
+            raw_jobs = payload.get("jobs", []) if isinstance(payload, dict) else []
+            restored = [ExecutionJobResponse.model_validate(item) for item in raw_jobs]
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            logger.warning("No se pudo restaurar el estado de ejecuciones", exc_info=True)
+            return
+
+        recovered_interrupted = False
+        for job in restored[-self.max_retained_jobs:]:
+            state = job.state
+            error = job.error
+            finished_at = job.finished_at
+            if state not in TERMINAL_STATES:
+                state = "FAILED"
+                error = RESTART_ERROR
+                finished_at = _now()
+                recovered_interrupted = True
+            self._jobs[job.job_id] = _JobRecord(
+                job_id=job.job_id,
+                state=state,
+                module_code=job.module_code,
+                case_id=job.case_id,
+                created_at=job.created_at,
+                started_at=job.started_at,
+                finished_at=finished_at,
+                result=job.result,
+                error=error,
+            )
+        if recovered_interrupted:
+            self._persist_jobs()
+
+    def _persist_jobs(self) -> None:
+        if self.state_path is None:
+            return
+        payload = {
+            "version": 1,
+            "jobs": [
+                self._snapshot(record).model_dump(mode="json")
+                for record in self._jobs.values()
+            ],
+        }
+        temporary_path = self.state_path.with_suffix(
+            f"{self.state_path.suffix}.tmp"
+        )
+        try:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary_path.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            temporary_path.replace(self.state_path)
+        except OSError:
+            logger.exception("No se pudo persistir el estado de ejecuciones")
+            temporary_path.unlink(missing_ok=True)
 
     @staticmethod
     def _snapshot(record: _JobRecord) -> ExecutionJobResponse:
