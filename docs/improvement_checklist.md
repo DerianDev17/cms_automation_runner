@@ -4,8 +4,8 @@ Esta lista agrupa iniciativas que pueden planificarse para aumentar la robustez 
 
 ## Infraestructura y mantenimiento
 
-- [ ] Configurar un pipeline de integración continua (por ejemplo, GitHub Actions o Jenkins) que ejecute `pytest` en cada push.
-- [ ] Publicar los reportes HTML generados en `reports/` como artefactos del pipeline.
+- [x] Configurar un pipeline de integración continua que ejecute pruebas unitarias, descubrimiento de casos, auditoría, lint y build en cada cambio a `main`.
+- [x] Publicar el reporte unitario HTML y el panel compilado como artefactos del pipeline.
 - [ ] Automatizar la limpieza periódica de `artefacts/`, `videos/` y `reports/` para evitar que crezcan sin control.
 - [ ] Documentar un procedimiento de restauración de dependencias cuando se actualicen versiones de Playwright o Python.
 
