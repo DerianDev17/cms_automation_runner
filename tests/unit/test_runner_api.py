@@ -1,10 +1,12 @@
 import subprocess
+from io import BytesIO
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 
 from runner_app import __main__ as runner_main
-from runner_app.api import evidence, executions
+from runner_app.api import evidence, excel_upload, executions
+from runner_app import excel_loader, execution_catalog
 from runner_app.app import APP_VERSION, create_app
 from runner_app.execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 
@@ -152,3 +154,35 @@ def test_run_ids_are_unique_and_keep_readable_timestamp():
 
     assert first != second
     assert len(first.split("_")) == 3
+
+
+def test_excel_preview_uses_temporary_file_and_removes_it(monkeypatch):
+    captured_path = None
+
+    def fake_load_excel_cases(path):
+        nonlocal captured_path
+        captured_path = path
+        assert path.name == "plan.xlsx"
+        assert path.read_bytes() == b"xlsx-content"
+        return []
+
+    monkeypatch.setattr(excel_loader, "load_excel_cases", fake_load_excel_cases)
+    monkeypatch.setattr(execution_catalog, "build_execution_plan", lambda cases: [])
+    upload = UploadFile(filename="plan.xlsx", file=BytesIO(b"xlsx-content"))
+
+    result = excel_upload.preview_excel(upload)
+
+    assert result == {"total": 0, "automated": 0, "cases": []}
+    assert captured_path is not None
+    assert not captured_path.exists()
+    assert upload.file.closed
+
+
+def test_excel_preview_rejects_non_xlsx_file():
+    upload = UploadFile(filename="plan.csv", file=BytesIO(b"csv"))
+
+    with pytest.raises(HTTPException) as exc_info:
+        excel_upload.preview_excel(upload)
+
+    assert exc_info.value.status_code == 400
+    assert upload.file.closed

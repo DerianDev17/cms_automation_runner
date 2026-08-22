@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -11,22 +12,21 @@ router = APIRouter(prefix="/excel")
 
 
 @router.post("/preview")
-async def preview_excel(excel_file: UploadFile = File(...)):
+def preview_excel(excel_file: UploadFile = File(...)) -> dict[str, object]:
     if not excel_file.filename or not excel_file.filename.lower().endswith(".xlsx"):
+        excel_file.file.close()
         raise HTTPException(status_code=400, detail="Debe subir un archivo .xlsx")
-
-    upload_dir = Path("evidencias") / "uploads"
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    dest = upload_dir / Path(excel_file.filename).name
-    with dest.open("wb") as f:
-        shutil.copyfileobj(excel_file.file, f)
 
     try:
         from ..excel_loader import load_excel_cases
         from ..execution_catalog import build_execution_plan
 
-        cases_raw = load_excel_cases(dest)
-        plan = build_execution_plan(cases_raw)
+        with TemporaryDirectory(prefix="cms-runner-excel-") as temporary_dir:
+            destination = Path(temporary_dir) / Path(excel_file.filename).name
+            with destination.open("wb") as destination_file:
+                shutil.copyfileobj(excel_file.file, destination_file)
+            cases_raw = load_excel_cases(destination)
+            plan = build_execution_plan(cases_raw)
 
         result_cases = []
         for case, target in plan:
@@ -44,5 +44,10 @@ async def preview_excel(excel_file: UploadFile = File(...)):
             "automated": sum(1 for c in result_cases if c["implemented"]),
             "cases": result_cases,
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error procesando Excel: {str(e)}")
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error procesando Excel: {error}",
+        ) from error
+    finally:
+        excel_file.file.close()
