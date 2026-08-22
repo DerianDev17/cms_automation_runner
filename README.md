@@ -86,6 +86,8 @@ python -m pip install -r requirements.txt
 
 ## Uso habitual
 
+Antes de desplegar, revisa el [estado y checklist de producción](docs/production_readiness.md).
+
 Con el entorno virtual activo, estos son los comandos principales:
 
 ### Iniciar la aplicacion web
