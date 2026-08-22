@@ -37,6 +37,13 @@ def test_runner_cli_uses_canonical_import_path(monkeypatch):
     }
 
 
+def test_runner_cli_rejects_public_host_without_token(monkeypatch):
+    monkeypatch.delenv("CMS_RUNNER_API_TOKEN", raising=False)
+
+    with pytest.raises(SystemExit):
+        runner_main.main(["--host", "0.0.0.0"])
+
+
 def test_evidence_path_rejects_parent_traversal(monkeypatch, tmp_path):
     evidence_root = tmp_path / "evidencias"
     evidence_root.mkdir()

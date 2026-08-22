@@ -5,12 +5,19 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from .api.auth import router as auth_router
 from .api.router import api_router
+from .security import (
+    RunnerSecurityMiddleware,
+    RunnerSecuritySettings,
+    SecurityHeadersMiddleware,
+    has_valid_runner_token,
+)
 
 APP_VERSION = "2.0.0"
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
@@ -27,8 +34,23 @@ def _cors_origins() -> list[str]:
     return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
 
-def create_app() -> FastAPI:
-    application = FastAPI(title="CMS Automation Runner", version=APP_VERSION)
+def create_app(
+    security_settings: RunnerSecuritySettings | None = None,
+) -> FastAPI:
+    settings = security_settings or RunnerSecuritySettings.from_environment()
+    settings.validate()
+    application = FastAPI(
+        title="CMS Automation Runner",
+        version=APP_VERSION,
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
+    )
+    application.state.security_settings = settings
+    application.add_middleware(
+        RunnerSecurityMiddleware,
+        settings=settings,
+    )
     origins = _cors_origins()
     application.add_middleware(
         CORSMiddleware,
@@ -37,12 +59,20 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    application.add_middleware(SecurityHeadersMiddleware)
 
+    application.include_router(auth_router)
     application.include_router(api_router)
 
     @application.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok", "version": APP_VERSION}
+    def health(request: Request) -> dict[str, str | bool]:
+        return {
+            "status": "ok",
+            "version": APP_VERSION,
+            "environment": settings.environment,
+            "auth_required": settings.is_auth_required,
+            "authenticated": has_valid_runner_token(request, settings),
+        }
 
     if FRONTEND_DIST.exists():
         application.mount(
@@ -53,6 +83,14 @@ def create_app() -> FastAPI:
 
         @application.get("/{full_path:path}")
         async def serve_frontend(full_path: str):
+            if (
+                full_path == "api"
+                or full_path.startswith("api/")
+                or full_path == "auth"
+                or full_path.startswith("auth/")
+                or full_path in {"docs", "redoc", "openapi.json"}
+            ):
+                raise HTTPException(status_code=404, detail="Ruta no encontrada")
             index = FRONTEND_DIST / "index.html"
             if index.exists():
                 return FileResponse(index)

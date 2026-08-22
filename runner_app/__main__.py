@@ -8,6 +8,8 @@ from collections.abc import Sequence
 
 import uvicorn
 
+from .security import is_public_network_allowed
+
 
 def _valid_port(value: str) -> int:
     port = int(value)
@@ -38,12 +40,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.host == "0.0.0.0" and not is_public_network_allowed():
+        parser.error(
+            "0.0.0.0 requiere CMS_RUNNER_API_TOKEN; usa 127.0.0.1 para acceso local"
+        )
     app_import_path = f"{__package__}.app:app"
     display_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
     print(f"CMS Automation Runner disponible en http://{display_host}:{args.port}/")
     if args.host == "0.0.0.0":
-        print("Advertencia: el runner quedara accesible desde la red local.")
+        print("Acceso de red habilitado con autenticacion configurada.")
     uvicorn.run(
         app_import_path,
         host=args.host,

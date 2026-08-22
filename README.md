@@ -116,6 +116,24 @@ para esta estructura.
 > equipos y la red sea confiable: el runner puede iniciar automatizaciones y
 > recibe credenciales del CMS.
 
+### Ejecución segura en producción
+
+El modo de producción exige autenticación y desactiva la documentación pública
+de la API. Define un token aleatorio de al menos 16 caracteres antes de publicar
+el servicio:
+
+```powershell
+$env:CMS_RUNNER_ENV = "production"
+$env:CMS_RUNNER_API_TOKEN = "reemplace-por-un-token-largo-y-aleatorio"
+$env:CMS_RUNNER_CORS_ORIGINS = "https://runner.ejemplo.local"
+python -m runner_app --host 0.0.0.0 --port 8010
+```
+
+La interfaz solicita este token y crea una sesión en una cookie `HttpOnly`. En
+producción la cookie es `Secure`, por lo que el servicio debe publicarse detrás
+de un proxy HTTPS. El endpoint `/health` permanece público para monitoreo, pero
+solo informa estado, versión y si la autenticación está activa.
+
 - **Ejecutar toda la suite end-to-end**:
 
   ```bash
