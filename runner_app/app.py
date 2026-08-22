@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api.auth import router as auth_router
 from .api.router import api_router
+from .http_limits import MAX_REQUEST_BODY_BYTES, RequestBodyLimitMiddleware
 from .paths import PROJECT_ROOT
 from .readiness import readiness_status
 from .security import (
@@ -39,6 +40,8 @@ def _cors_origins(settings: RunnerSecuritySettings) -> list[str]:
 
 def create_app(
     security_settings: RunnerSecuritySettings | None = None,
+    *,
+    max_request_body_bytes: int = MAX_REQUEST_BODY_BYTES,
 ) -> FastAPI:
     settings = security_settings or RunnerSecuritySettings.from_environment()
     settings.validate()
@@ -50,6 +53,10 @@ def create_app(
         openapi_url=None if settings.is_production else "/openapi.json",
     )
     application.state.security_settings = settings
+    application.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_bytes=max_request_body_bytes,
+    )
     application.add_middleware(
         RunnerSecurityMiddleware,
         settings=settings,

@@ -198,6 +198,46 @@ def test_development_response_does_not_enable_hsts():
     assert "strict-transport-security" not in headers
 
 
+def test_declared_oversized_request_is_rejected_before_reading_body():
+    application = create_app(
+        RunnerSecuritySettings(environment="development", api_token=""),
+        max_request_body_bytes=4,
+    )
+
+    status, headers, body = _request(
+        application,
+        "/auth/session",
+        method="POST",
+        headers=[
+            (b"content-type", b"application/json"),
+            (b"content-length", b"5"),
+        ],
+        body=b"{}",
+    )
+
+    assert status == 413
+    assert headers["cache-control"] == "no-store"
+    assert json.loads(body) == {"detail": "La peticion supera el limite permitido"}
+
+
+def test_streamed_oversized_request_is_stopped_without_content_length():
+    application = create_app(
+        RunnerSecuritySettings(environment="development", api_token=""),
+        max_request_body_bytes=4,
+    )
+
+    status, _, body = _request(
+        application,
+        "/auth/session",
+        method="POST",
+        headers=[(b"content-type", b"application/json")],
+        body=b"12345",
+    )
+
+    assert status == 413
+    assert json.loads(body) == {"detail": "La peticion supera el limite permitido"}
+
+
 def test_readiness_endpoint_returns_503_with_component_status(monkeypatch):
     monkeypatch.setattr(
         runner_app_module,
