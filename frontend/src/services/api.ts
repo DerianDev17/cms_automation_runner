@@ -14,6 +14,7 @@ import type {
   ModuleInfo,
   ParsedStep,
   ParseStepsResponse,
+  ReadinessResponse,
   RunnerSessionResponse,
   StepExecutionResponse,
   TestDataInput,
@@ -83,6 +84,7 @@ export function getErrorMessage(error: unknown): string {
 
 export const api = {
   health: () => get<HealthResponse>('/health'),
+  readiness: () => get<ReadinessResponse>('/health/ready'),
   auth: {
     createSession: (token: string) => post<RunnerSessionResponse>('/auth/session', { token }),
     deleteSession: () => remove<RunnerSessionResponse>('/auth/session'),

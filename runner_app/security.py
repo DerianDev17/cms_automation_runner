@@ -181,7 +181,11 @@ class SecurityHeadersMiddleware:
                     "media-src 'self'; connect-src 'self'"
                 )
                 path = scope.get("path", "")
-                if path == "/api" or path.startswith(("/api/", "/auth/")):
+                if (
+                    path == "/api"
+                    or path == "/health/ready"
+                    or path.startswith(("/api/", "/auth/"))
+                ):
                     headers["Cache-Control"] = "no-store"
                 if self.enable_hsts:
                     headers["Strict-Transport-Security"] = "max-age=31536000"

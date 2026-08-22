@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api';
 
-export type ApiConnectionState = 'checking' | 'online' | 'offline' | 'locked';
+export type ApiConnectionState = 'checking' | 'online' | 'offline' | 'locked' | 'not_ready';
 
 export interface ApiHealthState {
   connection: ApiConnectionState;
@@ -38,13 +38,19 @@ export function useApiHealth(): ApiHealthState {
       try {
         const health = await api.health();
         if (!active) return;
-        setConnection(
-          health.status !== 'ok'
-            ? 'offline'
-            : health.auth_required && !health.authenticated
-              ? 'locked'
-              : 'online',
-        );
+        if (health.status !== 'ok') {
+          setConnection('offline');
+        } else if (health.auth_required && !health.authenticated) {
+          setConnection('locked');
+        } else {
+          try {
+            await api.readiness();
+            if (active) setConnection('online');
+          } catch {
+            if (active) setConnection('not_ready');
+          }
+        }
+        if (!active) return;
         setVersion(health.version);
         setEnvironment(health.environment);
         setAuthRequired(health.auth_required);

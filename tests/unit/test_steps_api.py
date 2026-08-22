@@ -24,6 +24,7 @@ def test_parse_steps_uses_validated_request_model():
 def test_execute_steps_respects_shared_execution_capacity(monkeypatch):
     manager = ExecutionJobManager(max_concurrent_jobs=1, max_pending_jobs=1)
     monkeypatch.setattr(executions, "JOB_MANAGER", manager)
+    monkeypatch.setattr(steps, "browser_executable_available", lambda: True)
     request = ExecuteStepsRequest(
         steps=[{"action": "click", "selector": "#btn"}],
         module_code="CM35",

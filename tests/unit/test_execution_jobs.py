@@ -39,6 +39,7 @@ def isolated_execution_root(monkeypatch, tmp_path):
         "HISTORY_STORE",
         ExecutionHistoryStore(evidence_root),
     )
+    monkeypatch.setattr(executions, "browser_executable_available", lambda: True)
 
 
 def _request(password: str = "") -> executions.RunModuleRequest:
@@ -172,6 +173,18 @@ def test_execution_job_endpoint_returns_429_when_queue_is_full(monkeypatch):
         executions.create_execution_job(_request(), background_tasks)
 
     assert exc_info.value.status_code == 429
+    assert background_tasks.tasks == []
+
+
+def test_execution_job_rejects_missing_playwright_browser(monkeypatch):
+    monkeypatch.setattr(executions, "browser_executable_available", lambda: False)
+    background_tasks = BackgroundTasks()
+
+    with pytest.raises(executions.HTTPException) as exc_info:
+        executions.create_execution_job(_request(), background_tasks)
+
+    assert exc_info.value.status_code == 503
+    assert "playwright install chromium" in str(exc_info.value.detail)
     assert background_tasks.tasks == []
 
 

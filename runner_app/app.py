@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from .api.auth import router as auth_router
 from .api.router import api_router
 from .paths import PROJECT_ROOT
+from .readiness import readiness_status
 from .security import (
     RunnerSecurityMiddleware,
     RunnerSecuritySettings,
@@ -78,6 +79,13 @@ def create_app(
             "auth_required": settings.is_auth_required,
             "authenticated": has_valid_runner_token(request, settings),
         }
+
+    @application.get("/health/ready")
+    def ready() -> dict[str, object]:
+        status_payload = readiness_status()
+        if status_payload["status"] != "ready":
+            raise HTTPException(status_code=503, detail=status_payload)
+        return status_payload
 
     if FRONTEND_DIST.exists():
         application.mount(

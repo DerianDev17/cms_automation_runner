@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+import runner_app.app as runner_app_module
 from runner_app.app import _cors_origins, create_app
 from runner_app.security import RunnerSecuritySettings
 
@@ -195,3 +196,42 @@ def test_development_response_does_not_enable_hsts():
 
     assert status == 200
     assert "strict-transport-security" not in headers
+
+
+def test_readiness_endpoint_returns_503_with_component_status(monkeypatch):
+    monkeypatch.setattr(
+        runner_app_module,
+        "readiness_status",
+        lambda: {
+            "status": "not_ready",
+            "checks": {"playwright_browser": False},
+        },
+    )
+    application = create_app(_production_settings())
+
+    status, headers, body = _request(application, "/health/ready")
+
+    assert status == 503
+    assert headers["cache-control"] == "no-store"
+    assert json.loads(body)["detail"]["checks"]["playwright_browser"] is False
+
+
+def test_readiness_endpoint_returns_200_when_all_checks_pass(monkeypatch):
+    monkeypatch.setattr(
+        runner_app_module,
+        "readiness_status",
+        lambda: {
+            "status": "ready",
+            "checks": {
+                "frontend": True,
+                "evidence_storage": True,
+                "playwright_browser": True,
+            },
+        },
+    )
+    application = create_app(_production_settings())
+
+    status, _, body = _request(application, "/health/ready")
+
+    assert status == 200
+    assert json.loads(body)["status"] == "ready"

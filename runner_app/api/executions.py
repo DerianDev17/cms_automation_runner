@@ -26,6 +26,7 @@ from ..execution_runner import (
 )
 from ..execution_settings import ExecutionSettings
 from ..pytest_runner import mask_secret
+from ..readiness import browser_executable_available
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -100,6 +101,11 @@ def create_execution_job(
     req: RunModuleRequest, background_tasks: BackgroundTasks
 ) -> ExecutionJobResponse:
     prepared = _prepare_or_422(req)
+    if not browser_executable_available():
+        raise HTTPException(
+            status_code=503,
+            detail="Navegador de Playwright no instalado; ejecuta playwright install chromium",
+        )
     try:
         job = JOB_MANAGER.create(
             prepared.run_id,

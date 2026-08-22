@@ -20,6 +20,11 @@ export interface RunnerSessionResponse {
   auth_required?: boolean;
 }
 
+export interface ReadinessResponse {
+  status: 'ready' | 'not_ready';
+  checks: Record<string, boolean>;
+}
+
 export interface FlowInfo {
   id: string;
   name: string;

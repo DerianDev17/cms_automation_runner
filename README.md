@@ -16,7 +16,7 @@ El objetivo es ofrecer una base probada, bien documentada y lista para extender 
 
 - Python 3.11 o superior.
 - `pip` actualizado a la última versión disponible.
-- Navegadores de Playwright instalados (se descargan con `playwright install`).
+- Navegador Chromium de Playwright instalado (se descarga con `playwright install chromium`).
 - Acceso a la URL del CMS del entorno que se desea automatizar y credenciales válidas.
 
 > ℹ️ El paquete se importa como `cms_automation`. Se recomienda clonar el repositorio usando ese nombre para evitar configurar rutas adicionales.
@@ -43,7 +43,7 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 
 # 5. Descargar navegadores de Playwright
-playwright install
+playwright install chromium
 ```
 
 > Si PowerShell bloquea la ejecución del script de activación, ejecuta una sola vez `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`.
@@ -138,6 +138,8 @@ de un proxy HTTPS. El endpoint `/health` permanece público para monitoreo, pero
 solo informa estado, versión y si la autenticación está activa.
 Los límites del ejemplo permiten dos automatizaciones simultáneas, hasta diez
 trabajos pendientes y un máximo de treinta minutos por ejecución.
+Usa `/health/ready` como comprobación de disponibilidad: valida el frontend,
+el almacenamiento de evidencias y el navegador requerido por Playwright.
 
 - **Ejecutar toda la suite end-to-end**:
 
