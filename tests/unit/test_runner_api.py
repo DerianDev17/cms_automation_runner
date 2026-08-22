@@ -1,7 +1,7 @@
 from io import BytesIO
 
 import pytest
-from fastapi import HTTPException, UploadFile
+from fastapi import BackgroundTasks, HTTPException, UploadFile
 
 from runner_app import __main__ as runner_main
 from runner_app.api import evidence, excel_upload, executions
@@ -89,20 +89,26 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
         "HISTORY_STORE",
         ExecutionHistoryStore(tmp_path / "evidencias"),
     )
+    manager = executions.ExecutionJobManager()
+    monkeypatch.setattr(executions, "JOB_MANAGER", manager)
     request = executions.RunModuleRequest(
         module_code="cm83",
         case_id="test_cm83_run",
         credentials=executions.CredentialsRequest(password="secret"),
     )
 
-    result = executions.run_module(request)
+    prepared = executions._prepare_or_422(request)
+    manager.create(prepared.run_id, prepared.module_code, prepared.case_id)
+    executions._run_job(prepared)
+    job = manager.get(prepared.run_id)
 
     command = captured["command"]
     assert isinstance(command, list)
     assert "tests/e2e/test_cm83_cupos_oficina.py::test_cm83_run" in command
     assert captured["cwd"] == str(execution_catalog.PROJECT_ROOT)
-    assert result.module_code == "CM83"
-    assert result.status == "COMPLETO"
+    assert job is not None and job.result is not None
+    assert job.result.module_code == "CM83"
+    assert job.result.status == "COMPLETO"
 
 
 def test_execution_rejects_unknown_module():
@@ -112,7 +118,7 @@ def test_execution_rejects_unknown_module():
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        executions.run_module(request)
+        executions.create_execution_job(request, BackgroundTasks())
 
     assert exc_info.value.status_code == 422
 
@@ -131,7 +137,7 @@ def test_execution_rejects_case_from_another_module():
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        executions.run_module(request)
+        executions.create_execution_job(request, BackgroundTasks())
 
     assert exc_info.value.status_code == 422
 
