@@ -15,6 +15,14 @@ interface StepState {
   result?: string;
 }
 
+interface RunTotals {
+  completed: number;
+  failed: number;
+  skipped: number;
+}
+
+const EMPTY_RUN_TOTALS: RunTotals = { completed: 0, failed: 0, skipped: 0 };
+
 function FlowsContent({ flowId }: { flowId?: string }) {
   const navigate = useNavigate();
   const [flows, setFlows] = useState<FlowInfo[]>([]);
@@ -30,12 +38,16 @@ function FlowsContent({ flowId }: { flowId?: string }) {
   const [isRunning, setIsRunning] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(-1);
   const [currentRepeat, setCurrentRepeat] = useState(0);
+  const [runTotals, setRunTotals] = useState<RunTotals>(EMPTY_RUN_TOTALS);
+  const [plannedExecutions, setPlannedExecutions] = useState(0);
+  const [stopRequested, setStopRequested] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [uploadingData, setUploadingData] = useState(false);
   const [parsingSteps, setParsingSteps] = useState(false);
   const [parsedSteps, setParsedSteps] = useState<ParsedStep[]>([]);
   const [stepDescription, setStepDescription] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const stopRequestedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -132,9 +144,17 @@ function FlowsContent({ flowId }: { flowId?: string }) {
     }
   };
 
-  const executeStep = async (stepIndex: number, repeatIndex = currentRepeat) => {
+  const registerOutcome = (outcome: StepState['status']) => {
+    setRunTotals((current) => ({
+      completed: current.completed + (outcome === 'done' ? 1 : 0),
+      failed: current.failed + (outcome === 'error' ? 1 : 0),
+      skipped: current.skipped + (outcome === 'skipped' ? 1 : 0),
+    }));
+  };
+
+  const executeStep = async (stepIndex: number, repeatIndex = currentRepeat): Promise<StepState['status']> => {
     const step = steps[stepIndex];
-    if (!step.implemented) return;
+    if (!step.implemented) return 'idle';
 
     setCurrentStepIndex(stepIndex);
     setSteps((prev) => prev.map((s, i) => (i === stepIndex ? { ...s, status: 'running' } : s)));
@@ -148,53 +168,91 @@ function FlowsContent({ flowId }: { flowId?: string }) {
         test_accounts: testAccounts,
         test_clients: testClients,
       });
+      const outcome: StepState['status'] = result.status === 'COMPLETO' ? 'done' : result.status === 'SKIPPED' ? 'skipped' : 'error';
       setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code}: ${result.status}`]);
       setSteps((prev) =>
         prev.map((s, i) =>
           i === stepIndex
-            ? { ...s, status: result.status === 'COMPLETO' ? 'done' : result.status === 'SKIPPED' ? 'skipped' : 'error', result: result.status }
+            ? { ...s, status: outcome, result: result.status }
             : s
         )
       );
+      registerOutcome(outcome);
+      return outcome;
     } catch (error: unknown) {
       const message = getErrorMessage(error);
       setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code}: ERROR - ${message}`]);
       setSteps((prev) =>
         prev.map((s, i) => (i === stepIndex ? { ...s, status: 'error', result: message } : s))
       );
+      registerOutcome('error');
+      return 'error';
     }
+  };
+
+  const executeSingleStep = async (stepIndex: number) => {
+    setIsRunning(true);
+    setRunTotals(EMPTY_RUN_TOTALS);
+    setPlannedExecutions(1);
+    setStopRequested(false);
+    stopRequestedRef.current = false;
+    try {
+      await executeStep(stepIndex, 0);
+    } finally {
+      setIsRunning(false);
+      setCurrentStepIndex(-1);
+    }
+  };
+
+  const requestStop = () => {
+    stopRequestedRef.current = true;
+    setStopRequested(true);
+    setLog((current) => [...current, '[INFO] Detención solicitada; finalizará el paso actual.']);
   };
 
   const executeAll = async () => {
     setIsRunning(true);
     setLog([]);
+    setRunTotals(EMPTY_RUN_TOTALS);
+    setStopRequested(false);
+    stopRequestedRef.current = false;
     const impl = steps.filter((s) => s.implemented);
+    setPlannedExecutions(impl.length * repeatCount);
     setLog((prev) => [...prev, `=== Iniciando ${impl.length} pasos x ${repeatCount} repeticiones ===`]);
 
     try {
-      for (let repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
+      executionLoop: for (let repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
+        if (stopRequestedRef.current) break;
         setCurrentRepeat(repeatIndex);
-        setLog((prev) => [...prev, `--- Repeticion ${repeatIndex + 1}/${repeatCount} ---`]);
+        setLog((prev) => [...prev, `--- Repetición ${repeatIndex + 1}/${repeatCount} ---`]);
         setSteps((prev) => prev.map((step) => ({ ...step, status: 'idle' })));
         for (let stepIndex = 0; stepIndex < steps.length; stepIndex++) {
+          if (stopRequestedRef.current) break executionLoop;
           if (steps[stepIndex].implemented) {
             await executeStep(stepIndex, repeatIndex);
           }
         }
       }
-      setLog((prev) => [...prev, `=== Ejecucion completada: ${repeatCount} repeticiones ===`]);
+      setLog((prev) => [
+        ...prev,
+        stopRequestedRef.current
+          ? '=== Ejecución detenida por el usuario ==='
+          : `=== Ejecución completada: ${repeatCount} repeticiones ===`,
+      ]);
     } finally {
       setIsRunning(false);
       setCurrentStepIndex(-1);
       setCurrentRepeat(0);
+      setStopRequested(false);
+      stopRequestedRef.current = false;
     }
   };
 
   const totalImplemented = steps.filter((s) => s.implemented).length;
-  const completedCount = steps.filter((s) => s.status === 'done').length;
-  const failedCount = steps.filter((s) => s.status === 'error').length;
-  const progress = totalImplemented > 0
-    ? Math.min(100, Math.round(((completedCount + (currentStepIndex >= 0 ? 1 : 0)) / totalImplemented) * 100))
+  const processedExecutions = runTotals.completed + runTotals.failed + runTotals.skipped;
+  const totalExecutions = plannedExecutions || totalImplemented * repeatCount;
+  const progress = totalExecutions > 0
+    ? Math.min(100, Math.round((processedExecutions / totalExecutions) * 100))
     : 0;
 
   const needsCards = steps.some((s) => s.required_data === 'cards');
@@ -280,15 +338,19 @@ function FlowsContent({ flowId }: { flowId?: string }) {
             <span className="text-[10px] text-[var(--color-text-muted)] font-mono">vez/veces</span>
           </div>
           <button
-            onClick={executeAll}
-            disabled={isRunning || totalImplemented === 0}
+            type="button"
+            data-testid="run-flow"
+            onClick={isRunning ? requestStop : executeAll}
+            disabled={totalImplemented === 0 || stopRequested}
             className={`w-full px-6 py-3 font-mono text-sm font-bold rounded-md transition-all sm:w-auto ${
-              isRunning || totalImplemented === 0
+              stopRequested || totalImplemented === 0
                 ? 'bg-[var(--color-bg-tertiary)] text-[var(--color-text-muted)] cursor-not-allowed'
+                : isRunning
+                ? 'border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/10 text-[var(--color-danger)] hover:bg-[var(--color-danger)]/15'
                 : 'bg-[var(--color-accent)] text-[var(--color-bg-primary)] hover:bg-[var(--color-accent-dim)] hover:shadow-[0_0_20px_rgba(0,229,160,0.2)]'
             }`}
           >
-            {isRunning ? `R${currentRepeat + 1}/${repeatCount}...` : 'EJECUTAR TODO'}
+            {stopRequested ? 'DETENIENDO...' : isRunning ? 'DETENER DESPUÉS DEL PASO' : 'EJECUTAR TODO'}
           </button>
         </div>
       </header>
@@ -297,7 +359,7 @@ function FlowsContent({ flowId }: { flowId?: string }) {
         <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-info)]/30 rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between text-xs font-mono">
             <span className="text-[var(--color-info)]">
-              Repeticion {currentRepeat + 1}/{repeatCount} · Paso {currentStepIndex + 1}/{totalImplemented}: {steps[currentStepIndex]?.code}
+              Repetición {currentRepeat + 1}/{repeatCount} · Ejecución {Math.min(processedExecutions + 1, totalExecutions)}/{totalExecutions}: {steps[currentStepIndex]?.code}
             </span>
             <span className="text-[var(--color-text-secondary)]">{progress}%</span>
           </div>
@@ -307,13 +369,13 @@ function FlowsContent({ flowId }: { flowId?: string }) {
         </div>
       )}
 
-      {completedCount + failedCount > 0 && !isRunning && (
+      {processedExecutions > 0 && !isRunning && (
         <div className={`text-sm font-mono p-3 rounded-md flex items-center gap-3 ${
-          failedCount > 0 ? 'bg-[var(--color-warning)]/10 text-[var(--color-warning)] border border-[var(--color-warning)]/30' :
+          runTotals.failed > 0 ? 'bg-[var(--color-warning)]/10 text-[var(--color-warning)] border border-[var(--color-warning)]/30' :
           'bg-[var(--color-accent)]/10 text-[var(--color-accent)] border border-[var(--color-accent)]/30'
         }`}>
-          <span className="text-lg">{failedCount > 0 ? '⚠' : '✓'}</span>
-          <span>Completado: {completedCount} OK · {failedCount} fallos · {repeatCount} repeticion(es)</span>
+          <span className="text-lg">{runTotals.failed > 0 ? '⚠' : '✓'}</span>
+          <span>Procesadas: {processedExecutions} · {runTotals.completed} OK · {runTotals.failed} fallos · {runTotals.skipped} omitidas</span>
         </div>
       )}
 
@@ -493,7 +555,9 @@ function FlowsContent({ flowId }: { flowId?: string }) {
               {!step.implemented && <span className="text-[10px] text-[var(--color-warning)] bg-[#3d2e00] px-2 py-0.5 rounded font-mono">PENDIENTE</span>}
               {step.status === 'done' && <span className="text-[10px] text-[var(--color-accent)] bg-[var(--color-accent)]/10 px-2 py-0.5 rounded font-mono">EXITO</span>}
               <button
-                onClick={() => executeStep(i)}
+                type="button"
+                aria-label={`Ejecutar ${step.code}`}
+                onClick={() => executeSingleStep(i)}
                 disabled={!step.implemented || isRunning}
                 className={`px-4 py-1.5 text-xs font-mono font-bold rounded transition-all ${
                   step.implemented && !isRunning
