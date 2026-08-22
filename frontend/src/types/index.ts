@@ -36,6 +36,7 @@ export interface ExecutionResult {
   evidence_path?: string;
   timestamp?: string;
   error?: string;
+  case_id?: string;
 }
 
 export interface EvidenceFile {

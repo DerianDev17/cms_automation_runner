@@ -32,3 +32,10 @@ export function humanizeLabel(value: string): string {
       return replacement;
     });
 }
+
+export function formatRunId(runId: string): string {
+  const match = runId.match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_.+)?$/);
+  if (!match) return runId;
+  const [, year, month, day, hours, minutes, seconds] = match;
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+}

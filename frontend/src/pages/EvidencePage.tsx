@@ -1,8 +1,10 @@
 import { useCallback, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api } from '../services/api';
 import type { EvidenceFile } from '../types';
+import { formatRunId } from '../utils/text';
 
 interface RunInfo {
   run_id: string;
@@ -11,8 +13,10 @@ interface RunInfo {
 }
 
 export default function EvidencePage() {
+  const [searchParams] = useSearchParams();
+  const requestedRun = searchParams.get('run');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [expandedRun, setExpandedRun] = useState<string | null>(null);
+  const [expandedRun, setExpandedRun] = useState<string | null>(() => requestedRun);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
   const loadRuns = useCallback(async (): Promise<RunInfo[]> => {
     const runList = await api.evidence.runs();
@@ -62,7 +66,7 @@ export default function EvidencePage() {
       <header>
         <h2 className="text-2xl font-bold">Evidencias</h2>
         <p className="text-sm text-[var(--color-text-secondary)] mt-1">
-          {runs.length} ejecuciones · {totalModules} modulos · {totalFiles} archivos
+          {runs.length} ejecuciones · {totalModules} módulos · {totalFiles} archivos
         </p>
       </header>
 
@@ -88,7 +92,7 @@ export default function EvidencePage() {
                   <div>
                     <div className="font-mono font-medium">{formatRunId(run.run_id)}</div>
                     <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
-                      {Object.keys(run.modules).length} modulos · {run.files.length} archivos
+                      {Object.keys(run.modules).length} módulos · {run.files.length} archivos
                     </div>
                   </div>
                   <span className={`text-[10px] transition-transform ${expandedRun === run.run_id ? 'rotate-90' : ''}`}>▶</span>
@@ -147,7 +151,7 @@ export default function EvidencePage() {
                   </video>
                 )}
                 {isText(selectedFile.substring(selectedFile.lastIndexOf('.'))) && (
-                  <iframe src={api.evidence.fileUrl(selectedFile)} className="w-full h-[70vh] rounded border border-[var(--color-border)] bg-white" />
+                  <iframe title={`Evidencia ${selectedFile}`} src={api.evidence.fileUrl(selectedFile)} className="w-full h-[70vh] rounded border border-[var(--color-border)] bg-white" />
                 )}
               </div>
             ) : (
@@ -162,19 +166,4 @@ export default function EvidencePage() {
       )}
     </div>
   );
-}
-
-function formatRunId(runId: string): string {
-  if (runId === 'imagenes') return runId;
-  if (runId.length === 15 && runId.includes('_')) {
-    const [date, time] = runId.split('_');
-    const y = date.slice(0, 4);
-    const m = date.slice(4, 6);
-    const d = date.slice(6, 8);
-    const hh = time.slice(0, 2);
-    const mm = time.slice(2, 4);
-    const ss = time.slice(4, 6);
-    return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
-  }
-  return runId;
 }
