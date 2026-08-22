@@ -39,6 +39,26 @@ export interface ExecutionResult {
   case_id?: string;
 }
 
+export type ExecutionJobState =
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'CANCELLING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export interface ExecutionJob {
+  job_id: string;
+  state: ExecutionJobState;
+  module_code: string;
+  case_id?: string;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string;
+  result?: ExecutionResult;
+  error?: string;
+}
+
 export interface EvidenceFile {
   name: string;
   relative_path: string;

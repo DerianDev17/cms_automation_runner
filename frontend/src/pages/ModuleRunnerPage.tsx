@@ -4,8 +4,9 @@ import { CredentialsForm } from '../components/execution/CredentialsForm';
 import { DEFAULT_CREDENTIALS, EXECUTION_INPUT_CLASS } from '../components/execution/executionForm';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
+import { useExecutionJob } from '../hooks/useExecutionJob';
 import { api, getErrorMessage } from '../services/api';
-import type { ExecutionResult, ModuleCaseInfo, ModuleInfo } from '../types';
+import type { ModuleCaseInfo, ModuleInfo } from '../types';
 import { humanizeLabel } from '../utils/text';
 
 function caseTitle(name: string, module: ModuleInfo): string {
@@ -20,9 +21,18 @@ function caseTitle(name: string, module: ModuleInfo): string {
 
 function statusClass(status: string): string {
   if (status === 'COMPLETO') return 'text-[var(--color-accent)] border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5';
-  if (status === 'SKIPPED') return 'text-[var(--color-warning)] border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5';
+  if (status === 'SKIPPED' || status === 'CANCELLED') return 'text-[var(--color-warning)] border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5';
   return 'text-[var(--color-danger)] border-[var(--color-danger)]/40 bg-[var(--color-danger)]/5';
 }
+
+const JOB_LABELS = {
+  QUEUED: 'Preparando ejecución',
+  RUNNING: 'Automatización en curso',
+  CANCELLING: 'Deteniendo proceso',
+  COMPLETED: 'Ejecución finalizada',
+  FAILED: 'No se pudo ejecutar',
+  CANCELLED: 'Ejecución cancelada',
+} as const;
 
 function ModuleRunner({ moduleCode }: { moduleCode: string }) {
   const [selectedCase, setSelectedCase] = useState<string>('');
@@ -31,9 +41,19 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
   const [testAccounts, setTestAccounts] = useState('');
   const [testClients, setTestClients] = useState('');
   const [fixtureFile, setFixtureFile] = useState<File | null>(null);
-  const [result, setResult] = useState<ExecutionResult | null>(null);
-  const [running, setRunning] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [executionError, setExecutionError] = useState('');
+  const {
+    job,
+    result,
+    error: jobError,
+    isActive,
+    isCancelling,
+    restoring,
+    start,
+    cancel,
+  } = useExecutionJob(moduleCode);
+  const running = starting || isActive;
 
   const loadModule = useCallback(async () => {
     const [module, caseResponse] = await Promise.all([
@@ -54,14 +74,13 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
   const executeCases = async () => {
     if (!module || cases.length === 0) return;
 
-    setRunning(true);
-    setResult(null);
+    setStarting(true);
     setExecutionError('');
     try {
       if (module.required_data === 'params' && fixtureFile) {
         await api.data.upload(module.code.toLowerCase(), fixtureFile);
       }
-      const execution = await api.executions.run({
+      await start({
         module_code: module.code,
         case_id: effectiveSelectedCase || undefined,
         credentials,
@@ -69,11 +88,19 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
         test_accounts: testAccounts,
         test_clients: testClients,
       });
-      setResult(execution);
     } catch (executionError: unknown) {
       setExecutionError(getErrorMessage(executionError));
     } finally {
-      setRunning(false);
+      setStarting(false);
+    }
+  };
+
+  const cancelExecution = async () => {
+    setExecutionError('');
+    try {
+      await cancel();
+    } catch (cancelError: unknown) {
+      setExecutionError(getErrorMessage(cancelError));
     }
   };
 
@@ -124,9 +151,9 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
             </p>
           </div>
           <div className="hidden md:block text-right">
-            <div className="flex items-center justify-end gap-2 text-xs font-mono text-[var(--color-accent)]">
-              <span className="w-2 h-2 rounded-full bg-[var(--color-accent)] animate-pulse" />
-              RUNNER LISTO
+            <div className={`flex items-center justify-end gap-2 text-xs font-mono ${running ? 'text-[var(--color-warning)]' : 'text-[var(--color-accent)]'}`}>
+              <span className={`w-2 h-2 rounded-full animate-pulse ${running ? 'bg-[var(--color-warning)]' : 'bg-[var(--color-accent)]'}`} />
+              {running ? 'RUNNER OCUPADO' : 'RUNNER LISTO'}
             </div>
             <p className="text-[11px] text-[var(--color-text-muted)] mt-2">{cases.length} caso{cases.length === 1 ? '' : 's'} detectado{cases.length === 1 ? '' : 's'}</p>
           </div>
@@ -199,7 +226,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
                 <span className="w-2 h-2 rounded-full bg-[var(--color-accent)]/70" />
                 <h3 className="text-xs font-mono text-[var(--color-text-secondary)] ml-2">SALIDA DE EJECUCIÓN</h3>
               </div>
-              {result && <span className="text-[10px] font-mono text-[var(--color-text-muted)]">RUN {result.run_id}</span>}
+              {(job || result) && <span className="text-[10px] font-mono text-[var(--color-text-muted)]">RUN {job?.job_id || result?.run_id}</span>}
             </div>
 
             {result ? (
@@ -224,12 +251,32 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
                   </details>
                 )}
               </div>
+            ) : job && isActive ? (
+              <div className="min-h-48 p-5 flex items-center" role="status" aria-live="polite">
+                <div className="w-full rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/5 p-5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <div className="text-[10px] font-mono tracking-[0.16em] text-[var(--color-warning)]">PROCESO ACTIVO</div>
+                      <p className="text-base font-semibold mt-2">{JOB_LABELS[job.state]}</p>
+                      <p className="text-xs text-[var(--color-text-muted)] mt-1">
+                        Puedes salir de esta pantalla; recuperaremos el estado cuando vuelvas.
+                      </p>
+                    </div>
+                    <span className="rounded border border-[var(--color-warning)]/30 px-2 py-1 text-[10px] font-mono text-[var(--color-warning)]">
+                      {job.state}
+                    </span>
+                  </div>
+                  <div className="mt-5 h-1 overflow-hidden rounded-full bg-[var(--color-border)]">
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-[var(--color-warning)]" />
+                  </div>
+                </div>
+              </div>
             ) : (
               <div className="min-h-48 flex items-center justify-center p-8 text-center">
                 <div>
                   <div className="text-2xl text-[var(--color-text-muted)] opacity-40">›_</div>
                   <p className="text-sm text-[var(--color-text-muted)] mt-3">
-                    {running ? 'Pytest está ejecutando el caso seleccionado...' : 'La salida de pytest aparecerá aquí.'}
+                    {restoring ? 'Recuperando la última ejecución...' : 'La salida de pytest aparecerá aquí.'}
                   </p>
                 </div>
               </div>
@@ -294,9 +341,9 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
               )}
             </div>
 
-            {executionError && (
+            {(executionError || jobError) && (
               <div role="alert" className="rounded-md border border-[var(--color-danger)]/40 bg-[var(--color-danger)]/5 px-3 py-2.5 text-xs text-[var(--color-danger)]">
-                {executionError}
+                {executionError || jobError}
               </div>
             )}
 
@@ -304,11 +351,22 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
               type="button"
               data-testid="run-module-cases"
               onClick={executeCases}
-              disabled={running || cases.length === 0}
+              disabled={running || restoring || cases.length === 0}
               className="w-full rounded-md bg-[var(--color-accent)] px-4 py-3 text-sm font-mono font-bold text-[var(--color-bg-primary)] transition-all hover:bg-[#20f2b4] hover:shadow-[0_0_24px_rgba(0,229,160,0.18)] disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
             >
-              {running ? 'EJECUTANDO PYTEST...' : effectiveSelectedCase ? 'EJECUTAR CASO' : 'EJECUTAR TODOS'}
+              {restoring ? 'RECUPERANDO ESTADO...' : starting ? 'PREPARANDO...' : isActive && job ? JOB_LABELS[job.state].toLocaleUpperCase('es') : effectiveSelectedCase ? 'EJECUTAR CASO' : 'EJECUTAR TODOS'}
             </button>
+            {isActive && (
+              <button
+                type="button"
+                data-testid="cancel-module-run"
+                onClick={cancelExecution}
+                disabled={isCancelling}
+                className="w-full rounded-md border border-[var(--color-danger)]/50 bg-[var(--color-danger)]/5 px-4 py-2.5 text-xs font-mono font-bold text-[var(--color-danger)] transition-colors hover:bg-[var(--color-danger)]/10 disabled:opacity-50 disabled:cursor-wait"
+              >
+                {isCancelling ? 'DETENIENDO PROCESO...' : 'CANCELAR EJECUCIÓN'}
+              </button>
+            )}
             <p className="text-[10px] text-center text-[var(--color-text-muted)] truncate">Selección: {selectedLabel}</p>
 
             {result?.evidence_path && (

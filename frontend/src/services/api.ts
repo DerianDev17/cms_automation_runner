@@ -6,6 +6,7 @@ import type {
   EvidenceList,
   EvidenceRun,
   ExcelPreviewResponse,
+  ExecutionJob,
   ExecutionRequest,
   ExecutionResult,
   FlowInfo,
@@ -54,6 +55,11 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return parseResponse<T>(response);
 }
 
+async function remove<T>(url: string): Promise<T> {
+  const response = await fetch(`${BASE}${url}`, { method: 'DELETE' });
+  return parseResponse<T>(response);
+}
+
 async function uploadFile<T>(url: string, file: File, fieldName = 'file'): Promise<T> {
   const form = new FormData();
   form.append(fieldName, file);
@@ -80,6 +86,9 @@ export const api = {
     history: (limit = 20) => get<ExecutionResult[]>(`/api/executions/history?limit=${limit}`),
     run: (data: ExecutionRequest) => post<ExecutionResult>('/api/executions/run', data),
     runBatch: (modules: ExecutionRequest[]) => post<BatchExecutionResponse>('/api/executions/run-batch', modules),
+    start: (data: ExecutionRequest) => post<ExecutionJob>('/api/executions/jobs', data),
+    job: (jobId: string) => get<ExecutionJob>(`/api/executions/jobs/${encodeURIComponent(jobId)}`),
+    cancel: (jobId: string) => remove<ExecutionJob>(`/api/executions/jobs/${encodeURIComponent(jobId)}`),
   },
   evidence: {
     runs: () => get<EvidenceRun[]>('/api/evidence/runs'),
