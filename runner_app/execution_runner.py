@@ -16,7 +16,6 @@ from .execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 from .execution_models import RunModuleRequest, RunModuleResponse
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
 from .process_control import process_group_options, terminate_process_tree
-from .pytest_runner import mask_secret
 from .pytest_status import classify_pytest_status
 
 
@@ -25,6 +24,13 @@ ProcessFactory = Callable[..., subprocess.Popen[str]]
 
 class ExecutionValidationError(ValueError):
     """Error esperado cuando el modulo o caso solicitado no es ejecutable."""
+
+
+def mask_secret(text: str, secret: str) -> str:
+    """Oculta una credencial en cualquier salida persistida o devuelta."""
+    if not secret:
+        return text or ""
+    return (text or "").replace(secret, "***")
 
 
 @dataclass(frozen=True)

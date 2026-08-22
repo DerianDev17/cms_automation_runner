@@ -2,18 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from pathlib import Path
-
-
-@dataclass(frozen=True)
-class RunnerCredentials:
-    entity_code: str
-    entity_name: str
-    username: str
-    password: str
-    office: str
-    base_url: str
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -34,24 +23,3 @@ class ExecutionTarget:
     marker: str | None
     implemented: bool
     reason: str = ""
-
-
-@dataclass
-class ExecutionResult:
-    case: ExcelCase
-    target: ExecutionTarget
-    status: str
-    returncode: int | None = None
-    stdout: str = ""
-    stderr: str = ""
-    evidence_dir: Path | None = None
-    reason: str = ""
-
-
-@dataclass
-class RunSummary:
-    run_id: str
-    entity_code: str
-    entity_name: str
-    results: list[ExecutionResult] = field(default_factory=list)
-

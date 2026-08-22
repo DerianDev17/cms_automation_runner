@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
 from .process_control import process_group_options, terminate_process_tree
-from .pytest_runner import mask_secret
+from .execution_runner import mask_secret
 
 
 STEP_EXECUTION_TIMEOUT_SECONDS = 300
