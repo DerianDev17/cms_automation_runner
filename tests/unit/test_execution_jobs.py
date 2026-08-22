@@ -1,6 +1,7 @@
 from fastapi import BackgroundTasks
 import pytest
 
+from runner_app import execution_runner
 from runner_app.api import executions
 from runner_app.execution_history import ExecutionHistoryStore
 from runner_app.execution_jobs import ExecutionJobManager
@@ -24,6 +25,17 @@ class FakeProcess:
         if self.returncode is None:
             self.returncode = 0
         return self.stdout, self.stderr
+
+
+@pytest.fixture(autouse=True)
+def isolated_execution_root(monkeypatch, tmp_path):
+    evidence_root = tmp_path / "evidencias"
+    monkeypatch.setattr(execution_runner, "EVIDENCE_ROOT", evidence_root)
+    monkeypatch.setattr(
+        executions,
+        "HISTORY_STORE",
+        ExecutionHistoryStore(evidence_root),
+    )
 
 
 def _request(password: str = "") -> executions.RunModuleRequest:

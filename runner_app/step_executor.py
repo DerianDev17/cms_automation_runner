@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from .paths import EVIDENCE_ROOT, PROJECT_ROOT
+
 
 def execute_steps_via_pytest(
     steps: list[dict],
@@ -53,7 +55,7 @@ def execute_steps_via_pytest(
             text=True,
             timeout=300,
             env=env,
-            cwd=str(Path(__file__).resolve().parent.parent),
+            cwd=str(PROJECT_ROOT),
         )
         try:
             parsed = json.loads(result.stdout.strip().split("\n")[-1])

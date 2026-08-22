@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
-from pathlib import Path
 
 from .module_catalog import implemented_module_tests
 from .models import ExcelCase, ExecutionTarget
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+from .paths import PROJECT_ROOT
 
 
 @dataclass(frozen=True)

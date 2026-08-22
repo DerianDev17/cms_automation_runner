@@ -10,6 +10,7 @@ from typing import Callable
 
 from .evidence_manager import EvidenceManager
 from .models import ExcelCase, ExecutionResult, ExecutionTarget, RunnerCredentials
+from .paths import PROJECT_ROOT
 from .pytest_status import classify_pytest_status
 
 
@@ -30,7 +31,7 @@ class PytestRunner:
         evidence_manager: EvidenceManager | None = None,
         command_runner: CompletedProcessRunner | None = None,
     ) -> None:
-        self.cwd = Path(cwd or Path.cwd())
+        self.cwd = Path(cwd or PROJECT_ROOT)
         self.evidence_manager = evidence_manager or EvidenceManager()
         self.command_runner = command_runner or subprocess.run
 

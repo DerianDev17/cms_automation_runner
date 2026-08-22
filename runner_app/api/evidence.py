@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from ..paths import EVIDENCE_ROOT
+
 router = APIRouter()
 
-EVIDENCE_ROOT = Path("evidencias")
 ALLOWED_EVIDENCE_SUFFIXES = {
     ".png",
     ".jpg",

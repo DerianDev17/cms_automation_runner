@@ -14,6 +14,7 @@ from uuid import uuid4
 from .execution_catalog import target_for_module, test_cases_for_module
 from .execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 from .execution_models import RunModuleRequest, RunModuleResponse
+from .paths import EVIDENCE_ROOT, PROJECT_ROOT
 from .pytest_runner import mask_secret
 from .pytest_status import classify_pytest_status
 
@@ -80,7 +81,7 @@ def prepare_execution(req: RunModuleRequest) -> PreparedExecution:
         pytest_target = f"{target.test_path}::{req.case_id}"
 
     run_id = new_run_id()
-    evidence_dir = Path("evidencias") / run_id / module_code
+    evidence_dir = EVIDENCE_ROOT / run_id / module_code
     evidence_dir.mkdir(parents=True, exist_ok=True)
     report_path = evidence_dir / "pytest_report.html"
     command = [
@@ -151,6 +152,7 @@ def run_prepared_execution(
         capture_output=True,
         text=True,
         env=prepared.env,
+        cwd=str(PROJECT_ROOT),
     )
     return finish_execution(
         prepared,
@@ -175,6 +177,7 @@ def run_cancellable_execution(
         stderr=subprocess.PIPE,
         text=True,
         env=prepared.env,
+        cwd=str(PROJECT_ROOT),
     )
     on_process(process)
     if is_cancel_requested() and process.poll() is None:
@@ -204,4 +207,3 @@ def cancel_prepared_execution(
         history_store=history_store,
         status_override="CANCELLED",
     )
-

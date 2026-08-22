@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import csv
 import shutil
-from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
+from ..paths import TEST_DATA_ROOT
+
 router = APIRouter()
 
-DATA_DIR = Path("tests/data")
+DATA_DIR = TEST_DATA_ROOT
 
 
 @router.get("/data/modules")

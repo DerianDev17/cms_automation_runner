@@ -6,7 +6,7 @@ from fastapi import HTTPException, UploadFile
 
 from runner_app import __main__ as runner_main
 from runner_app.api import evidence, excel_upload, executions
-from runner_app import excel_loader, execution_catalog
+from runner_app import excel_loader, execution_catalog, execution_runner
 from runner_app.app import APP_VERSION, create_app
 from runner_app.execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 
@@ -73,6 +73,7 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
 
     def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         captured["command"] = command
+        captured["cwd"] = kwargs.get("cwd")
         return subprocess.CompletedProcess(
             args=command,
             returncode=0,
@@ -82,6 +83,12 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(executions.subprocess, "run", fake_run)
+    monkeypatch.setattr(execution_runner, "EVIDENCE_ROOT", tmp_path / "evidencias")
+    monkeypatch.setattr(
+        executions,
+        "HISTORY_STORE",
+        ExecutionHistoryStore(tmp_path / "evidencias"),
+    )
     request = executions.RunModuleRequest(
         module_code="cm83",
         case_id="test_cm83_run",
@@ -93,6 +100,7 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
     command = captured["command"]
     assert isinstance(command, list)
     assert "tests/e2e/test_cm83_cupos_oficina.py::test_cm83_run" in command
+    assert captured["cwd"] == str(execution_catalog.PROJECT_ROOT)
     assert result.module_code == "CM83"
     assert result.status == "COMPLETO"
 

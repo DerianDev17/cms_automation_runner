@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api.auth import router as auth_router
 from .api.router import api_router
+from .paths import PROJECT_ROOT
 from .security import (
     RunnerSecurityMiddleware,
     RunnerSecuritySettings,
@@ -20,7 +20,7 @@ from .security import (
 )
 
 APP_VERSION = "2.0.0"
-FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 DEFAULT_CORS_ORIGINS = (
     "http://127.0.0.1:5173",
     "http://localhost:5173",

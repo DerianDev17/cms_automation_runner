@@ -9,9 +9,10 @@ from datetime import datetime
 from pathlib import Path
 
 from .models import ExcelCase, ExecutionResult, RunSummary
+from .paths import EVIDENCE_ROOT
 
 
-DEFAULT_EVIDENCE_ROOT = Path("evidencias")
+DEFAULT_EVIDENCE_ROOT = EVIDENCE_ROOT
 
 
 def create_run_id() -> str:
@@ -92,4 +93,3 @@ class EvidenceManager:
 </body>
 </html>
 """
-

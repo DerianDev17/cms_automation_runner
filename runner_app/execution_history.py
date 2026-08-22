@@ -7,6 +7,8 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .paths import EVIDENCE_ROOT
+
 
 class ExecutionHistoryItem(BaseModel):
     run_id: str
@@ -21,7 +23,7 @@ class ExecutionHistoryItem(BaseModel):
 class ExecutionHistoryStore:
     """Guarda metadatos pequeños; stdout y stderr permanecen en sus archivos."""
 
-    def __init__(self, evidence_root: str | Path = "evidencias") -> None:
+    def __init__(self, evidence_root: str | Path = EVIDENCE_ROOT) -> None:
         self.evidence_root = Path(evidence_root)
 
     def record(self, item: ExecutionHistoryItem) -> None:
