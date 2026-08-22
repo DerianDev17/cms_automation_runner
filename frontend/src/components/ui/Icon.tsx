@@ -8,6 +8,7 @@ export type IconName =
   | 'history'
   | 'evidence'
   | 'validations'
+  | 'assistant'
   | 'search'
   | 'arrow'
   | 'check'
@@ -63,6 +64,13 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="M5 12.5 9.5 17 19 7.5" />
       <path d="M20 12a8 8 0 1 1-4.5-7.2" />
+    </>
+  ),
+  assistant: (
+    <>
+      <rect x="4" y="6" width="16" height="13" rx="3" />
+      <path d="M9 11h.01M15 11h.01M9 15h6M12 3v3" />
+      <circle cx="12" cy="3" r="1" />
     </>
   ),
   search: (

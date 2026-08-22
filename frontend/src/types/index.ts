@@ -199,3 +199,35 @@ export interface ExcelPreviewResponse {
   automated: number;
   cases: ExcelPreviewCase[];
 }
+
+export type AutomationStepSource = 'deterministic' | 'catalog' | 'learned' | 'unknown';
+
+export interface AutomationPlanStep extends ParsedStep {
+  index: number;
+  confidence: number;
+  source: AutomationStepSource;
+  requires_review: boolean;
+  warning?: string;
+}
+
+export interface AutomationPlanResponse {
+  module_code: string;
+  steps: AutomationPlanStep[];
+  ready_to_execute: boolean;
+  review_count: number;
+}
+
+export interface AutomationFeedbackResponse {
+  rule_id: string;
+  approvals: number;
+  rejections: number;
+  active: boolean;
+  message: string;
+}
+
+export interface AutomationLearningStats {
+  total_rules: number;
+  active_rules: number;
+  approvals: number;
+  rejections: number;
+}

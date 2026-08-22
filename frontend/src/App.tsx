@@ -8,6 +8,7 @@ import ExcelRunnerPage from './pages/ExcelRunnerPage';
 import HistoryPage from './pages/HistoryPage';
 import EvidencePage from './pages/EvidencePage';
 import ValidationsPage from './pages/ValidationsPage';
+import AutomationAssistantPage from './pages/AutomationAssistantPage';
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="history" element={<HistoryPage />} />
           <Route path="evidence" element={<EvidencePage />} />
           <Route path="validations" element={<ValidationsPage />} />
+          <Route path="assistant" element={<AutomationAssistantPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

@@ -11,6 +11,7 @@ const navItems: { to: string; label: string; icon: IconName }[] = [
   { to: '/history', label: 'Historial', icon: 'history' },
   { to: '/evidence', label: 'Evidencias', icon: 'evidence' },
   { to: '/validations', label: 'Validaciones', icon: 'validations' },
+  { to: '/assistant', label: 'Asistente', icon: 'assistant' },
 ];
 
 interface SidebarProps {

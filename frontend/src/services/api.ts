@@ -1,4 +1,7 @@
 import type {
+  AutomationFeedbackResponse,
+  AutomationLearningStats,
+  AutomationPlanResponse,
   Credentials,
   DataModule,
   DataUploadResponse,
@@ -155,5 +158,18 @@ export const api = {
   },
   testData: {
     parse: (file: File) => uploadFile<TestDataUploadResponse>('/api/testdata/parse', file, 'excel_file'),
+  },
+  assistant: {
+    plan: (data: { description: string; module_code: string }) =>
+      post<AutomationPlanResponse>('/api/assistant/plan', data),
+    feedback: (data: {
+      module_code: string;
+      description: string;
+      action: string;
+      selector: string;
+      approved: boolean;
+      note?: string;
+    }) => post<AutomationFeedbackResponse>('/api/assistant/feedback', data),
+    stats: () => get<AutomationLearningStats>('/api/assistant/stats'),
   },
 };
