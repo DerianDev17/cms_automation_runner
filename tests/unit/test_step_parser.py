@@ -86,6 +86,7 @@ def test_parse_click_aceptar():
 def test_parse_validate_resultados():
     steps = parse_description("Validar que muestre resultados en la tabla", "CM60")
     assert steps[0].action == "assert"
+    assert steps[0].selector is None
 
 
 def test_parse_single_line():

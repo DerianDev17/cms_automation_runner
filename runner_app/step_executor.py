@@ -81,7 +81,7 @@ def execute_steps_via_pytest(
 
         try:
             parsed = json.loads(stdout.strip().split("\n")[-1])
-            normalized = _normalize_step_execution_result(parsed)
+            normalized = _normalize_step_execution_result(parsed, steps)
             if process.returncode != 0:
                 normalized["status"] = "AUTOMATION_ERROR"
                 normalized["stderr"] = _mask_output(
@@ -102,7 +102,10 @@ def execute_steps_via_pytest(
             pass
 
 
-def _normalize_step_execution_result(parsed: dict) -> dict:
+def _normalize_step_execution_result(
+    parsed: dict,
+    expected_steps: list[dict] | None = None,
+) -> dict:
     """Impide que una ejecucion interactiva quede aprobada con pasos incompletos."""
     if not isinstance(parsed, dict):
         return {"status": "SCRIPT_ERROR", "results": []}
@@ -115,7 +118,15 @@ def _normalize_step_execution_result(parsed: dict) -> dict:
         normalized["reason"] = "sin resultados de pasos"
         return normalized
 
-    normalized_results = [_normalize_step_result(item) for item in results]
+    normalized_results = [
+        _normalize_step_result(
+            item,
+            expected_steps[index]
+            if expected_steps is not None and index < len(expected_steps)
+            else None,
+        )
+        for index, item in enumerate(results)
+    ]
     normalized["results"] = normalized_results
 
     if not normalized_results:
@@ -131,11 +142,18 @@ def _normalize_step_execution_result(parsed: dict) -> dict:
     return normalized
 
 
-def _normalize_step_result(item: object) -> dict:
+def _normalize_step_result(item: object, expected_step: dict | None = None) -> dict:
     result = dict(item) if isinstance(item, dict) else {"status": "error", "error": "resultado invalido"}
     action = str(result.get("action", "")).lower()
     status = str(result.get("status", "")).lower()
     reason = str(result.get("reason", "")).strip().lower()
+
+    expected_action = str((expected_step or {}).get("action", action)).lower()
+    expected_selector = (expected_step or {}).get("selector")
+    if expected_action == "assert" and not expected_selector:
+        result["status"] = "failed"
+        result["reason"] = "selector de validacion requerido"
+        return result
 
     if action == "assert" and status == "ok" and reason == "validacion manual":
         result["status"] = "failed"
@@ -294,11 +312,11 @@ with sync_playwright() as p:
             elif action == "assert":
                 try:
                     if selector:
-                        el = frame.locator(selector)
-                        if el.count() > 0:
+                        el = frame.locator(selector).first
+                        if el.count() > 0 and el.is_visible():
                             results.append({{"step": i, "action": "assert", "selector": selector, "status": "ok", "screenshot": capturar(i, "assert", page)}})
                         else:
-                            results.append({{"step": i, "action": "assert", "selector": selector, "status": "failed", "reason": "elemento no encontrado"}})
+                            results.append({{"step": i, "action": "assert", "selector": selector, "status": "failed", "reason": "elemento no visible"}})
                     else:
                         results.append({{"step": i, "action": "assert", "status": "failed", "reason": "validacion automatica requerida", "screenshot": capturar(i, "assert", page)}})
                 except Exception as e:

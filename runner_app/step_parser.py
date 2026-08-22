@@ -170,13 +170,12 @@ def _detect_action(step_text: str) -> tuple[str, str | None]:
     return ("click", None)
 
 
-def _map_element_name(step_text: str) -> str:
+def _map_element_name(step_text: str) -> str | None:
     lower = _normalize(step_text)
-    best_selector = "#ctl00_maincontent_BtnImprimir"
     for name, sel in ELEMENT_MAP.items():
         if name in lower:
             return sel
-    return best_selector
+    return None
 
 
 def _get_retry_on_blur(action: str, step_text: str) -> bool:

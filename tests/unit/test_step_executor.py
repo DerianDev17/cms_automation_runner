@@ -10,7 +10,10 @@ from cms_automation.runner_app.execution_models import (
     ExecuteStepsRequest,
 )
 from cms_automation.runner_app.process_control import process_group_options
-from cms_automation.runner_app.step_executor import execute_steps_via_pytest
+from cms_automation.runner_app.step_executor import (
+    _normalize_step_execution_result,
+    execute_steps_via_pytest,
+)
 
 
 class FakeProcess:
@@ -58,6 +61,20 @@ def test_step_executor_rejects_manual_validation_as_incomplete(monkeypatch):
 
     assert result["status"] == "AUTOMATION_ERROR"
     assert result["results"][0]["status"] == "failed"
+
+
+def test_step_executor_rejects_assertion_without_a_verified_selector():
+    result = _normalize_step_execution_result(
+        {
+            "status": "COMPLETO",
+            "results": [{"step": 1, "action": "assert", "status": "ok"}],
+        },
+        [{"action": "assert", "selector": None}],
+    )
+
+    assert result["status"] == "AUTOMATION_ERROR"
+    assert result["results"][0]["status"] == "failed"
+    assert result["results"][0]["reason"] == "selector de validacion requerido"
 
 
 def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypatch, tmp_path):
