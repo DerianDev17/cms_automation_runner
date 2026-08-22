@@ -1,7 +1,11 @@
 import { useCallback, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Icon } from '../components/ui/Icon';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api } from '../services/api';
+import type { ModuleInfo } from '../types';
+import { humanizeLabel } from '../utils/text';
 
 function loadSavedChecks(): Record<string, boolean[]> {
   try {
@@ -15,9 +19,16 @@ function loadSavedChecks(): Record<string, boolean[]> {
 export default function ValidationsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean[]>>(loadSavedChecks);
-  const loadValidations = useCallback(() => api.validations.list(), []);
+  const loadValidations = useCallback(async () => {
+    const [validations, modules] = await Promise.all([
+      api.validations.list(),
+      api.modules.list(),
+    ]);
+    return { validations, modules };
+  }, []);
   const { data, error, loading, reload } = useAsyncResource(loadValidations);
-  const validations = data ?? [];
+  const validations = data?.validations ?? [];
+  const modules: ModuleInfo[] = data?.modules ?? [];
 
   const toggleStep = (code: string, stepIndex: number, total: number) => {
     setChecked((prev) => {
@@ -45,7 +56,20 @@ export default function ValidationsPage() {
     });
   };
 
-  const sel = validations.find((v) => v.code === selected);
+  const completeModule = (code: string, total: number) => {
+    setChecked((prev) => {
+      const updated = { ...prev, [code]: Array(total).fill(true) };
+      localStorage.setItem('cms_validations_checked', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const effectiveSelected = selected ?? validations[0]?.code ?? null;
+  const sel = validations.find((validation) => validation.code === effectiveSelected);
+  const selectedModule = modules.find((module) => module.code === sel?.code);
+  const automatedValidations = validations.filter((validation) =>
+    modules.some((module) => module.code === validation.code && module.implemented),
+  ).length;
 
   if (loading) return <LoadingState label="Cargando validaciones..." />;
 
@@ -63,11 +87,21 @@ export default function ValidationsPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <h2 className="text-2xl font-bold">Validaciones - Manual CMS</h2>
-        <p className="text-sm text-[var(--color-text-secondary)] mt-1">
-          Pasos de validacion extraidos del manual. Marca cada paso al ejecutar para llevar control de cobertura.
-        </p>
+      <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--color-accent)]">
+            <Icon name="validations" className="h-3.5 w-3.5" />
+            Cobertura guiada
+          </div>
+          <h2 className="text-3xl font-bold tracking-tight">Validaciones del manual CMS</h2>
+          <p className="mt-2 max-w-2xl text-sm text-[var(--color-text-secondary)]">
+            Controla el checklist manual y abre la automatización disponible para el módulo seleccionado.
+          </p>
+        </div>
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)] px-5 py-3 text-right">
+          <p className="font-mono text-xl font-bold text-[var(--color-accent)]">{automatedValidations}/{validations.length}</p>
+          <p className="mt-1 text-[9px] uppercase tracking-wider text-[var(--color-text-muted)]">Con runner disponible</p>
+        </div>
       </header>
 
       {validations.length === 0 ? (
@@ -81,8 +115,9 @@ export default function ValidationsPage() {
               <button
                 key={v.code}
                 onClick={() => setSelected(v.code)}
+                aria-pressed={effectiveSelected === v.code}
                 className={`flex min-w-56 items-center justify-between rounded px-3 py-2 text-left text-xs transition-all lg:w-full lg:min-w-0 ${
-                  selected === v.code
+                  effectiveSelected === v.code
                     ? 'bg-[var(--color-accent)]/10 text-[var(--color-accent)] border border-[var(--color-accent-dim)]'
                     : pct === 100
                     ? 'bg-[var(--color-accent)]/5 text-[var(--color-text-secondary)] border border-[var(--color-border)] hover:border-[var(--color-accent-dim)]'
@@ -106,20 +141,46 @@ export default function ValidationsPage() {
         <div className="min-w-0 flex-1">
           {sel ? (
             <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-6 space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-sm font-mono font-bold text-[var(--color-accent)] bg-[var(--color-accent)]/10 px-2 py-0.5 rounded">{sel.code}</span>
-                    <h3 className="text-lg font-bold">{sel.name}</h3>
+                    <h3 className="text-lg font-bold">{humanizeLabel(sel.name)}</h3>
                   </div>
                   <p className="text-sm text-[var(--color-text-secondary)]">{sel.description}</p>
                 </div>
-                <button
-                  onClick={() => resetModule(sel.code)}
-                  className="text-[10px] text-[var(--color-text-muted)] hover:text-[var(--color-danger)] font-mono px-2 py-1"
-                >
-                  LIMPIAR
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => completeModule(sel.code, sel.steps.length)}
+                    className="rounded-md border border-[var(--color-border)] px-3 py-2 text-[10px] font-mono text-[var(--color-info)] transition-colors hover:border-[var(--color-info)]/40"
+                  >
+                    MARCAR TODO
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => resetModule(sel.code)}
+                    className="rounded-md border border-[var(--color-border)] px-3 py-2 text-[10px] font-mono text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-danger)]/35 hover:text-[var(--color-danger)]"
+                  >
+                    LIMPIAR
+                  </button>
+                </div>
+              </div>
+
+              <div className={`flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${selectedModule?.implemented ? 'border-[var(--color-accent)]/20 bg-[var(--color-accent)]/5' : 'border-[var(--color-border)] bg-[var(--color-bg-primary)]/35'}`}>
+                <div>
+                  <p className={`font-mono text-[10px] uppercase tracking-wider ${selectedModule?.implemented ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'}`}>
+                    {selectedModule?.implemented ? 'Automatización disponible' : 'Automatización pendiente'}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                    {selectedModule?.implemented ? 'Ejecuta los casos pytest asociados y conserva sus evidencias.' : 'Este checklist todavía requiere validación manual.'}
+                  </p>
+                </div>
+                {selectedModule?.implemented && (
+                  <Link to={`/modules/${encodeURIComponent(sel.code)}`} className="flex flex-none items-center justify-center gap-2 rounded-md bg-[var(--color-accent)] px-4 py-2.5 text-[10px] font-mono font-bold text-[var(--color-bg-primary)] transition-colors hover:bg-[#20f2b4]">
+                    ABRIR RUNNER <Icon name="arrow" className="h-3.5 w-3.5" />
+                  </Link>
+                )}
               </div>
 
               <div className="flex items-center gap-3">
@@ -138,7 +199,7 @@ export default function ValidationsPage() {
               </div>
 
               <div className="space-y-1">
-                <span className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider font-mono">Pasos de validacion</span>
+                <span className="text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider font-mono">Pasos de validación</span>
                 {sel.steps.map((step, i) => {
                   const isChecked = (checked[sel.code] || [])[i] || false;
                   return (
@@ -174,8 +235,8 @@ export default function ValidationsPage() {
           ) : (
             <div className="bg-[var(--color-bg-secondary)] border border-[var(--color-border)] rounded-lg p-12 text-center">
               <div className="text-3xl opacity-20 mb-3">✓</div>
-              <p className="text-[var(--color-text-muted)] text-sm">Selecciona un modulo para ver sus pasos de validacion</p>
-              <p className="text-xs text-[var(--color-text-muted)] mt-1">Los pasos estan basados en el manual CMS GUIA.pdf</p>
+              <p className="text-[var(--color-text-muted)] text-sm">Selecciona un módulo para ver sus pasos de validación</p>
+              <p className="text-xs text-[var(--color-text-muted)] mt-1">Los pasos están basados en el manual CMS GUIA.pdf</p>
             </div>
           )}
         </div>
