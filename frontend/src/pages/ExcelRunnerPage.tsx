@@ -1,15 +1,48 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CredentialsForm } from '../components/execution/CredentialsForm';
 import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
 import { Icon } from '../components/ui/Icon';
 import { api, getErrorMessage } from '../services/api';
-import type { Credentials, ExcelPreviewCase, ExecutionResult } from '../types';
+import { pollExecutionJob } from '../services/executionJobs';
+import type { Credentials, ExcelPreviewCase, ExecutionJobState, ExecutionResult } from '../types';
 import { humanizeLabel } from '../utils/text';
 
 interface AutomationPlanItem {
   moduleCode: string;
   cases: ExcelPreviewCase[];
+}
+
+type PlanExecutionState = 'PENDING' | ExecutionJobState | 'ERROR';
+
+interface PlanExecutionItem {
+  moduleCode: string;
+  state: PlanExecutionState;
+  jobId?: string;
+  result?: ExecutionResult;
+  error?: string;
+}
+
+const BATCH_WORKERS = 2;
+const TERMINAL_PLAN_STATES = new Set<PlanExecutionState>(['COMPLETED', 'FAILED', 'CANCELLED', 'ERROR']);
+
+const PLAN_STATE_LABELS: Record<PlanExecutionState, string> = {
+  PENDING: 'Pendiente',
+  QUEUED: 'En cola',
+  RUNNING: 'Ejecutando',
+  CANCELLING: 'Cancelando',
+  COMPLETED: 'Completado',
+  FAILED: 'Fallido',
+  CANCELLED: 'Cancelado',
+  ERROR: 'Error',
+};
+
+function planStateClass(item: PlanExecutionItem): string {
+  if (item.result?.status === 'COMPLETO') return 'bg-[var(--color-accent)]/10 text-[var(--color-accent)]';
+  if (item.state === 'PENDING') return 'bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]';
+  if (item.state === 'QUEUED' || item.state === 'RUNNING' || item.state === 'CANCELLING') return 'bg-[var(--color-warning)]/10 text-[var(--color-warning)]';
+  if (item.state === 'CANCELLED') return 'bg-[var(--color-warning)]/10 text-[var(--color-warning)]';
+  return 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]';
 }
 
 function buildAutomationPlan(cases: ExcelPreviewCase[]): AutomationPlanItem[] {
@@ -32,11 +65,13 @@ export default function ExcelRunnerPage() {
   const [credentials, setCredentials] = useState<Credentials>(DEFAULT_CREDENTIALS);
   const [cases, setCases] = useState<ExcelPreviewCase[]>([]);
   const [selectedModules, setSelectedModules] = useState<Set<string>>(new Set());
-  const [results, setResults] = useState<ExecutionResult[]>([]);
+  const [executionPlan, setExecutionPlan] = useState<PlanExecutionItem[]>([]);
   const [previewing, setPreviewing] = useState(false);
   const [running, setRunning] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const batchControllerRef = useRef<AbortController | null>(null);
+  const activeJobIdsRef = useRef(new Set<string>());
   const automationPlan = useMemo(() => buildAutomationPlan(cases), [cases]);
 
   const chooseFile = (candidate: File | null) => {
@@ -48,7 +83,7 @@ export default function ExcelRunnerPage() {
     setFile(candidate);
     setCases([]);
     setSelectedModules(new Set());
-    setResults([]);
+    setExecutionPlan([]);
     setStatusMessage('Archivo listo para analizar');
   };
 
@@ -61,7 +96,7 @@ export default function ExcelRunnerPage() {
       const plan = buildAutomationPlan(response.cases);
       setCases(response.cases);
       setSelectedModules(new Set(plan.map((item) => item.moduleCode)));
-      setResults([]);
+      setExecutionPlan([]);
       setStatusMessage(`${response.total} casos detectados · ${plan.length} módulos ejecutables`);
     } catch (error: unknown) {
       setStatusMessage(`Error: ${getErrorMessage(error)}`);
@@ -90,19 +125,87 @@ export default function ExcelRunnerPage() {
       .map((item) => ({ module_code: item.moduleCode, credentials }));
     if (modules.length === 0) return;
 
+    const controller = new AbortController();
+    batchControllerRef.current = controller;
+    activeJobIdsRef.current.clear();
     setRunning(true);
-    setResults([]);
-    setStatusMessage(`Ejecutando ${modules.length} módulos sin duplicados...`);
+    setExecutionPlan(modules.map((module) => ({ moduleCode: module.module_code, state: 'PENDING' })));
+    setStatusMessage(`Preparando ${modules.length} módulos · hasta ${BATCH_WORKERS} en paralelo`);
+
+    let nextModuleIndex = 0;
+    const updateItem = (moduleCode: string, update: Partial<PlanExecutionItem>) => {
+      setExecutionPlan((current) => current.map((item) => (
+        item.moduleCode === moduleCode ? { ...item, ...update } : item
+      )));
+    };
+
+    const runWorker = async () => {
+      while (!controller.signal.aborted) {
+        const moduleIndex = nextModuleIndex;
+        nextModuleIndex += 1;
+        const request = modules[moduleIndex];
+        if (!request) return;
+
+        let activeJobId = '';
+        try {
+          const createdJob = await api.executions.start(request);
+          activeJobId = createdJob.job_id;
+          activeJobIdsRef.current.add(createdJob.job_id);
+          updateItem(request.module_code, { state: createdJob.state, jobId: createdJob.job_id });
+          if (controller.signal.aborted) {
+            updateItem(request.module_code, { state: 'CANCELLED' });
+            await api.executions.cancel(createdJob.job_id);
+            return;
+          }
+          const completedJob = await pollExecutionJob(createdJob.job_id, {
+            initialJob: createdJob,
+            signal: controller.signal,
+            onUpdate: (job) => updateItem(request.module_code, {
+              state: controller.signal.aborted && !TERMINAL_PLAN_STATES.has(job.state)
+                ? 'CANCELLED'
+                : job.state,
+            }),
+          });
+          if (!completedJob) return;
+          updateItem(request.module_code, {
+            state: completedJob.state,
+            result: completedJob.result,
+            error: completedJob.error,
+          });
+        } catch (error: unknown) {
+          if (controller.signal.aborted) return;
+          updateItem(request.module_code, { state: 'ERROR', error: getErrorMessage(error) });
+        } finally {
+          if (activeJobId) activeJobIdsRef.current.delete(activeJobId);
+        }
+      }
+    };
+
     try {
-      const response = await api.executions.runBatch(modules);
-      setResults(response.results);
-      const completed = response.results.filter((result) => result.status === 'COMPLETO').length;
-      setStatusMessage(`Ejecución terminada · ${completed}/${response.results.length} completas`);
-    } catch (error: unknown) {
-      setStatusMessage(`Error: ${getErrorMessage(error)}`);
+      const workerCount = Math.min(BATCH_WORKERS, modules.length);
+      await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      if (!controller.signal.aborted) {
+        setStatusMessage('Plan finalizado · revisa el resultado de cada módulo');
+      }
     } finally {
+      activeJobIdsRef.current.clear();
+      batchControllerRef.current = null;
       setRunning(false);
     }
+  };
+
+  const cancelPlan = async () => {
+    const controller = batchControllerRef.current;
+    if (!controller || controller.signal.aborted) return;
+    setStatusMessage('Cancelando las ejecuciones activas...');
+    controller.abort();
+    const activeJobIds = [...activeJobIdsRef.current];
+    await Promise.allSettled(activeJobIds.map((jobId) => api.executions.cancel(jobId)));
+    activeJobIdsRef.current.clear();
+    setExecutionPlan((current) => current.map((item) => (
+      TERMINAL_PLAN_STATES.has(item.state) ? item : { ...item, state: 'CANCELLED' }
+    )));
+    setStatusMessage('Plan cancelado');
   };
 
   const pendingCount = cases.filter((testCase) => !testCase.implemented).length;
@@ -185,7 +288,7 @@ export default function ExcelRunnerPage() {
                   <h3 className="text-sm font-semibold">2. Plan de ejecución</h3>
                   <p className="mt-1 text-[11px] text-[var(--color-text-muted)]">{automationPlan.length} módulos únicos · {cases.length} casos detectados · {pendingCount} pendientes</p>
                 </div>
-                <button type="button" onClick={toggleAll} className="text-left font-mono text-[10px] text-[var(--color-info)] hover:underline sm:text-right">
+                <button type="button" onClick={toggleAll} disabled={running} className="text-left font-mono text-[10px] text-[var(--color-info)] hover:underline disabled:cursor-not-allowed disabled:opacity-40 sm:text-right">
                   {selectedModules.size === automationPlan.length ? 'DESELECCIONAR TODO' : 'SELECCIONAR TODO'}
                 </button>
               </div>
@@ -199,6 +302,7 @@ export default function ExcelRunnerPage() {
                         type="checkbox"
                         aria-label={`Incluir ${item.moduleCode}`}
                         checked={isSelected}
+                        disabled={running}
                         onChange={() => toggleModule(item.moduleCode)}
                         className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
                       />
@@ -225,21 +329,41 @@ export default function ExcelRunnerPage() {
                   {running ? 'EJECUTANDO PLAN...' : `EJECUTAR SELECCIÓN (${selectedModules.size})`}
                   {!running && <Icon name="arrow" className="h-4 w-4" />}
                 </button>
+                {running && (
+                  <button
+                    type="button"
+                    onClick={cancelPlan}
+                    className="mt-3 w-full rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/6 px-4 py-3 text-xs font-mono font-bold text-[var(--color-danger)] transition-colors hover:bg-[var(--color-danger)]/10"
+                  >
+                    CANCELAR PLAN
+                  </button>
+                )}
               </div>
             </section>
           )}
 
-          {results.length > 0 && (
+          {executionPlan.length > 0 && (
             <section className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
               <div className="flex items-center justify-between border-b border-[var(--color-border)] px-5 py-4">
-                <h3 className="text-sm font-semibold">Resultados</h3>
+                <div>
+                  <h3 className="text-sm font-semibold">Progreso del plan</h3>
+                  <p className="mt-1 text-[11px] text-[var(--color-text-muted)]" aria-live="polite">
+                    {executionPlan.filter((item) => item.state === 'COMPLETED').length} de {executionPlan.length} completados
+                  </p>
+                </div>
                 <Link to="/history" className="text-[10px] font-mono text-[var(--color-info)] hover:underline">ABRIR HISTORIAL →</Link>
               </div>
               <div className="divide-y divide-[var(--color-border)]">
-                {results.map((result, index) => (
-                  <div key={`${result.run_id ?? result.module_code}-${index}`} className="flex items-center justify-between px-5 py-3 text-sm">
-                    <span className="font-mono text-xs text-[var(--color-text-primary)]">{result.module_code || result.error || 'Sin módulo'}</span>
-                    <span className={`rounded-full px-2 py-0.5 font-mono text-[9px] ${result.status === 'COMPLETO' ? 'bg-[var(--color-accent)]/10 text-[var(--color-accent)]' : 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]'}`}>{result.status || 'ERROR'}</span>
+                {executionPlan.map((item, index) => (
+                  <div key={item.moduleCode} className="flex items-center gap-3 px-5 py-3 text-sm">
+                    <span className="grid h-7 w-7 place-items-center rounded border border-[var(--color-border)] font-mono text-[9px] text-[var(--color-text-muted)]">{String(index + 1).padStart(2, '0')}</span>
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono text-xs text-[var(--color-text-primary)]">{item.moduleCode}</span>
+                      {item.error && <p className="mt-1 truncate text-[10px] text-[var(--color-danger)]" title={item.error}>{item.error}</p>}
+                    </div>
+                    <span className={`rounded-full px-2 py-0.5 font-mono text-[9px] ${planStateClass(item)}`}>
+                      {item.result?.status || PLAN_STATE_LABELS[item.state]}
+                    </span>
                   </div>
                 ))}
               </div>

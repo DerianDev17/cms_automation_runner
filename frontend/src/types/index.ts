@@ -96,11 +96,6 @@ export interface ExecutionRequest {
   test_clients?: string;
 }
 
-export interface BatchExecutionResponse {
-  total: number;
-  results: ExecutionResult[];
-}
-
 export interface ModuleCaseInfo {
   case_id: string;
   name: string;
