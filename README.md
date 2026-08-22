@@ -145,6 +145,18 @@ las cien ejecuciones completadas más recientes.
 Usa `/health/ready` como comprobación de disponibilidad: valida el frontend,
 el almacenamiento de evidencias y el navegador requerido por Playwright.
 
+### Validación automática y smoke CM35
+
+El flujo `CI` valida pruebas unitarias, descubrimiento de casos, dependencias y
+compilación en cada cambio a `main`; no se conecta al CMS. La ejecución real de
+CM35 está separada en el flujo manual `CM35 smoke (QA)` para evitar cambios
+accidentales en el ambiente.
+
+Antes de usar el smoke, crea en GitHub el entorno protegido `cms-qa`, habilita
+la aprobación requerida por el equipo y configura estos secretos:
+`CMS_BASE_URL`, `ADMIN_USER`, `ADMIN_PASS` y `ADMIN_OFFICE`. El resultado, las
+capturas y los vídeos se conservan como un artefacto durante 14 días.
+
 - **Ejecutar toda la suite end-to-end**:
 
   ```bash

@@ -1,0 +1,80 @@
+name: CM35 smoke (QA)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cm35-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cm35:
+    name: Ejecutar CM35 en QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: cms-qa
+    env:
+      CMS_ENV: qa
+      CMS_BASE_URL: ${{ secrets.CMS_BASE_URL }}
+      ADMIN_USER: ${{ secrets.ADMIN_USER }}
+      ADMIN_PASS: ${{ secrets.ADMIN_PASS }}
+      ADMIN_OFFICE: ${{ secrets.ADMIN_OFFICE }}
+      CMS_PREFLIGHT_TIMEOUT: "20"
+      HEADLESS_MODE: auto
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Comprobar configuración protegida
+        shell: bash
+        run: |
+          missing=0
+          for name in CMS_BASE_URL ADMIN_USER ADMIN_PASS ADMIN_OFFICE; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::$name no está configurado en el entorno cms-qa"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Preparar configuración QA sin secretos
+        run: cp "config/qa.yaml example" config/qa.yaml
+
+      - name: Ejecutar smoke CM35
+        run: >-
+          python -m pytest
+          -o addopts="-ra"
+          tests/e2e/test_cm35_parametros_costos.py
+          -m cm35
+          --browser chromium
+          --html=reports/cm35-smoke.html
+          --self-contained-html
+
+      - name: Publicar evidencia CM35
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cm35-smoke-evidence
+          path: |
+            reports/cm35-smoke.html
+            evidencias/
+            videos/
+          if-no-files-found: warn
+          retention-days: 14
