@@ -7,6 +7,7 @@ import { useAsyncResource } from '../hooks/useAsyncResource';
 import { useExecutionJob } from '../hooks/useExecutionJob';
 import { api, getErrorMessage } from '../services/api';
 import type { ModuleCaseInfo, ModuleInfo } from '../types';
+import { executionOutcome } from '../utils/executionStatus';
 import { humanizeLabel } from '../utils/text';
 
 function caseTitle(name: string, module: ModuleInfo): string {
@@ -20,8 +21,9 @@ function caseTitle(name: string, module: ModuleInfo): string {
 }
 
 function statusClass(status: string): string {
-  if (status === 'COMPLETO') return 'text-[var(--color-accent)] border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5';
-  if (status === 'SKIPPED' || status === 'CANCELLED') return 'text-[var(--color-warning)] border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5';
+  const outcome = executionOutcome(status);
+  if (outcome === 'success') return 'text-[var(--color-accent)] border-[var(--color-accent-dim)] bg-[var(--color-accent)]/5';
+  if (outcome === 'warning') return 'text-[var(--color-warning)] border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5';
   return 'text-[var(--color-danger)] border-[var(--color-danger)]/40 bg-[var(--color-danger)]/5';
 }
 

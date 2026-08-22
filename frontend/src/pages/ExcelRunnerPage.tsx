@@ -6,6 +6,7 @@ import { Icon } from '../components/ui/Icon';
 import { api, getErrorMessage } from '../services/api';
 import { pollExecutionJob } from '../services/executionJobs';
 import type { Credentials, ExcelPreviewCase, ExecutionJobState, ExecutionResult } from '../types';
+import { executionOutcome } from '../utils/executionStatus';
 import { humanizeLabel } from '../utils/text';
 
 interface AutomationPlanItem {
@@ -38,7 +39,12 @@ const PLAN_STATE_LABELS: Record<PlanExecutionState, string> = {
 };
 
 function planStateClass(item: PlanExecutionItem): string {
-  if (item.result?.status === 'COMPLETO') return 'bg-[var(--color-accent)]/10 text-[var(--color-accent)]';
+  if (item.result) {
+    const outcome = executionOutcome(item.result.status);
+    if (outcome === 'success') return 'bg-[var(--color-accent)]/10 text-[var(--color-accent)]';
+    if (outcome === 'warning') return 'bg-[var(--color-warning)]/10 text-[var(--color-warning)]';
+    return 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]';
+  }
   if (item.state === 'PENDING') return 'bg-[var(--color-bg-hover)] text-[var(--color-text-muted)]';
   if (item.state === 'QUEUED' || item.state === 'RUNNING' || item.state === 'CANCELLING') return 'bg-[var(--color-warning)]/10 text-[var(--color-warning)]';
   if (item.state === 'CANCELLED') return 'bg-[var(--color-warning)]/10 text-[var(--color-warning)]';

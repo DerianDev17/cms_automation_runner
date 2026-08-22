@@ -5,6 +5,7 @@ import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api } from '../services/api';
 import type { ExecutionResult, FlowInfo, ModuleInfo } from '../types';
+import { executionOutcome } from '../utils/executionStatus';
 import { formatRunId, humanizeLabel } from '../utils/text';
 
 const flowIcons: Record<string, string> = {
@@ -22,8 +23,9 @@ const quickActions: { to: string; title: string; detail: string; icon: IconName 
 ];
 
 function resultTone(status: string): string {
-  if (status === 'COMPLETO') return 'bg-[var(--color-accent)] text-[var(--color-accent)]';
-  if (status === 'SKIPPED') return 'bg-[var(--color-warning)] text-[var(--color-warning)]';
+  const outcome = executionOutcome(status);
+  if (outcome === 'success') return 'bg-[var(--color-accent)] text-[var(--color-accent)]';
+  if (outcome === 'warning') return 'bg-[var(--color-warning)] text-[var(--color-warning)]';
   return 'bg-[var(--color-danger)] text-[var(--color-danger)]';
 }
 

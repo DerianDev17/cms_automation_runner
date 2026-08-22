@@ -6,6 +6,7 @@ import { LoadingState, PageState } from '../components/ui/PageState';
 import { api, getErrorMessage } from '../services/api';
 import { pollExecutionJob } from '../services/executionJobs';
 import type { Credentials, FlowInfo, ParsedStep } from '../types';
+import { executionOutcome } from '../utils/executionStatus';
 
 interface StepState {
   code: string;
@@ -189,9 +190,10 @@ function FlowsContent({ flowId }: { flowId?: string }) {
       if (!result) {
         throw new Error(completedJob?.error || 'La ejecución terminó sin resultado');
       }
-      const outcome: StepState['status'] = result.status === 'COMPLETO'
+      const resultOutcome = executionOutcome(result.status);
+      const outcome: StepState['status'] = resultOutcome === 'success'
         ? 'done'
-        : result.status === 'SKIPPED' || result.status === 'CANCELLED'
+        : resultOutcome === 'warning'
           ? 'skipped'
           : 'error';
       setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code}: ${result.status}`]);

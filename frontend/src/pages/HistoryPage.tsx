@@ -5,26 +5,22 @@ import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api } from '../services/api';
 import type { ExecutionResult } from '../types';
+import { executionOutcome, type ExecutionOutcome } from '../utils/executionStatus';
 import { formatRunId, humanizeLabel } from '../utils/text';
 
-type StatusFilter = 'ALL' | 'COMPLETO' | 'FAILED' | 'SKIPPED';
+type StatusFilter = 'all' | ExecutionOutcome;
 
 const statusFilters: { value: StatusFilter; label: string }[] = [
-  { value: 'ALL', label: 'Todos' },
-  { value: 'COMPLETO', label: 'Completos' },
-  { value: 'FAILED', label: 'Fallidos' },
-  { value: 'SKIPPED', label: 'Omitidos/cancelados' },
+  { value: 'all', label: 'Todos' },
+  { value: 'success', label: 'Completos' },
+  { value: 'failure', label: 'Fallidos' },
+  { value: 'warning', label: 'Omitidos/cancelados' },
 ];
 
-function statusGroup(status: string): Exclude<StatusFilter, 'ALL'> {
-  if (status === 'COMPLETO') return 'COMPLETO';
-  if (status === 'SKIPPED' || status === 'CANCELLED') return 'SKIPPED';
-  return 'FAILED';
-}
-
 function statusClass(status: string): string {
-  if (status === 'COMPLETO') return 'border-[var(--color-accent)]/20 bg-[var(--color-accent)]/8 text-[var(--color-accent)]';
-  if (status === 'SKIPPED' || status === 'CANCELLED') return 'border-[var(--color-warning)]/20 bg-[var(--color-warning)]/8 text-[var(--color-warning)]';
+  const outcome = executionOutcome(status);
+  if (outcome === 'success') return 'border-[var(--color-accent)]/20 bg-[var(--color-accent)]/8 text-[var(--color-accent)]';
+  if (outcome === 'warning') return 'border-[var(--color-warning)]/20 bg-[var(--color-warning)]/8 text-[var(--color-warning)]';
   return 'border-[var(--color-danger)]/20 bg-[var(--color-danger)]/8 text-[var(--color-danger)]';
 }
 
@@ -37,7 +33,7 @@ function executionTime(item: ExecutionResult): string {
 
 export default function HistoryPage() {
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<StatusFilter>('ALL');
+  const [status, setStatus] = useState<StatusFilter>('all');
   const loadHistory = useCallback(async () => {
     const history = await api.executions.history(100);
     return [...history].reverse();
@@ -48,15 +44,15 @@ export default function HistoryPage() {
   const filteredHistory = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('es');
     return history.filter((item) => {
-      const matchesStatus = status === 'ALL' || statusGroup(item.status) === status;
+      const matchesStatus = status === 'all' || executionOutcome(item.status) === status;
       const matchesQuery = !normalizedQuery
         || `${item.module_code} ${item.run_id} ${item.case_id ?? ''}`.toLocaleLowerCase('es').includes(normalizedQuery);
       return matchesStatus && matchesQuery;
     });
   }, [history, query, status]);
 
-  const successful = history.filter((item) => item.status === 'COMPLETO').length;
-  const failed = history.filter((item) => statusGroup(item.status) === 'FAILED').length;
+  const successful = history.filter((item) => executionOutcome(item.status) === 'success').length;
+  const failed = history.filter((item) => executionOutcome(item.status) === 'failure').length;
 
   if (loading) return <LoadingState label="Cargando historial..." />;
 
@@ -137,7 +133,7 @@ export default function HistoryPage() {
       {history.length === 0 ? (
         <PageState title="Aún no hay ejecuciones" detail="Ejecuta un caso desde Módulos, Flujos o Excel para crear el primer registro." />
       ) : filteredHistory.length === 0 ? (
-        <PageState title="No hay resultados con estos filtros" actionLabel="LIMPIAR FILTROS" onAction={() => { setQuery(''); setStatus('ALL'); }} />
+        <PageState title="No hay resultados con estos filtros" actionLabel="LIMPIAR FILTROS" onAction={() => { setQuery(''); setStatus('all'); }} />
       ) : (
         <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-secondary)]">
           <div className="divide-y divide-[var(--color-border)]">
