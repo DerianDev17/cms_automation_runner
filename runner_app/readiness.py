@@ -16,16 +16,23 @@ FRONTEND_INDEX = PROJECT_ROOT / "frontend" / "dist" / "index.html"
 
 
 @lru_cache(maxsize=1)
-def browser_executable_available() -> bool:
+def playwright_browser_executable() -> Path | None:
+    """Resuelve una vez la ruta esperada del navegador de Playwright."""
     playwright = None
     try:
         playwright = sync_playwright().start()
-        return Path(playwright.chromium.executable_path).is_file()
+        return Path(playwright.chromium.executable_path)
     except Exception:
-        return False
+        return None
     finally:
         if playwright is not None:
             playwright.stop()
+
+
+def browser_executable_available() -> bool:
+    """Comprueba el archivo en cada llamada para detectar instalaciones en caliente."""
+    executable = playwright_browser_executable()
+    return executable is not None and executable.is_file()
 
 
 def evidence_storage_writable(evidence_root: Path = EVIDENCE_ROOT) -> bool:
