@@ -67,6 +67,22 @@ def test_evidence_list_returns_url_safe_relative_paths(monkeypatch, tmp_path):
     assert result["files"][0]["relative_path"] == "run-1/CM83/captura.png"
 
 
+def test_evidence_list_rejects_root_alias(monkeypatch, tmp_path):
+    evidence_root = tmp_path / "evidencias"
+    first_run = evidence_root / "run-1"
+    second_run = evidence_root / "run-2"
+    first_run.mkdir(parents=True)
+    second_run.mkdir(parents=True)
+    (first_run / "first.txt").write_text("first", encoding="utf-8")
+    (second_run / "second.txt").write_text("second", encoding="utf-8")
+    monkeypatch.setattr(evidence, "EVIDENCE_ROOT", evidence_root)
+
+    with pytest.raises(HTTPException) as exc_info:
+        evidence.list_evidence(".")
+
+    assert exc_info.value.status_code == 404
+
+
 def test_html_evidence_is_downloaded_instead_of_rendered(monkeypatch, tmp_path):
     evidence_root = tmp_path / "evidencias"
     report = evidence_root / "run-1" / "CM35" / "pytest_report.html"

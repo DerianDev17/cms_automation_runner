@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
@@ -18,6 +20,7 @@ ALLOWED_EVIDENCE_SUFFIXES = {
     ".html",
     ".txt",
 }
+EVIDENCE_RUN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 
 
 def _resolve_evidence_path(relative_path: str) -> Path:
@@ -28,6 +31,15 @@ def _resolve_evidence_path(relative_path: str) -> Path:
     except ValueError as exc:
         raise HTTPException(status_code=404, detail="Archivo no encontrado") from exc
     return candidate
+
+
+def _resolve_run_directory(run_id: str) -> Path:
+    if not EVIDENCE_RUN_PATTERN.fullmatch(run_id):
+        raise HTTPException(status_code=404, detail="Run no encontrado")
+    run_directory = _resolve_evidence_path(run_id)
+    if run_directory.is_symlink():
+        raise HTTPException(status_code=404, detail="Run no encontrado")
+    return run_directory
 
 
 @router.get("/evidence/runs")
@@ -47,7 +59,7 @@ def list_runs():
 
 @router.get("/evidence/{run_id}")
 def list_evidence(run_id: str):
-    run_dir = _resolve_evidence_path(run_id)
+    run_dir = _resolve_run_directory(run_id)
     evidence_root = EVIDENCE_ROOT.resolve()
     if not run_dir.exists() or not run_dir.is_dir():
         raise HTTPException(status_code=404, detail="Run no encontrado")
