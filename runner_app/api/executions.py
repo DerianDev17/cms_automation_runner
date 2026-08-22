@@ -2,82 +2,45 @@
 
 from __future__ import annotations
 
-import sys
 import subprocess
-import os
 from typing import Annotated
-from datetime import datetime
-from pathlib import Path
-from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 
-from ..execution_catalog import target_for_module, test_cases_for_module
+from ..execution_catalog import test_cases_for_module
 from ..execution_history import ExecutionHistoryItem, ExecutionHistoryStore
-from ..pytest_runner import mask_secret
-from ..pytest_status import classify_pytest_status
+from ..execution_jobs import ExecutionJobManager
+from ..execution_models import (
+    CredentialsRequest,
+    ExecutionJobResponse,
+    RunModuleRequest,
+    RunModuleResponse,
+)
+from ..execution_runner import (
+    ExecutionValidationError,
+    PreparedExecution,
+    cancel_prepared_execution,
+    new_run_id,
+    prepare_execution,
+    run_cancellable_execution,
+    run_prepared_execution,
+)
 
 router = APIRouter()
 
 HISTORY_STORE = ExecutionHistoryStore()
-
-
-class CredentialsRequest(BaseModel):
-    username: str = ""
-    password: str = ""
-    office: str = ""
-    base_url: str = ""
-
-
-class RunModuleRequest(BaseModel):
-    module_code: str
-    credentials: CredentialsRequest
-    case_id: str | None = None
-    test_cards: str = ""
-    test_accounts: str = ""
-    test_clients: str = ""
-
-
-class RunModuleResponse(ExecutionHistoryItem):
-    stdout: str
-    stderr: str
+JOB_MANAGER = ExecutionJobManager()
 
 
 def _new_run_id() -> str:
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    return f"{timestamp}_{uuid4().hex[:8]}"
+    return new_run_id()
 
 
-def _build_env(credentials: CredentialsRequest, run_id: str, module_code: str, test_cards: str = "", test_accounts: str = "", test_clients: str = "") -> dict[str, str]:
-    env = os.environ.copy()
-    env["RUN_ID"] = run_id
-    env["MODULE_CODE"] = module_code
-
-    cred_map = {
-        "ADMIN_USER": credentials.username,
-        "ADMIN_PASS": credentials.password,
-        "ADMIN_OFFICE": credentials.office,
-        "CMS_BASE_URL": credentials.base_url,
-    }
-    for key, val in cred_map.items():
-        if val:
-            env[key] = val
-
-    data_map = {
-        "TEST_CARDS": test_cards,
-        "TEST_ACCOUNTS": test_accounts,
-        "TEST_CLIENTS": test_clients,
-    }
-    for key, val in data_map.items():
-        if val:
-            env[key] = val
-
-    return env
-
-
-def _status_from_pytest(returncode: int, stdout: str, stderr: str) -> str:
-    return classify_pytest_status(returncode, stdout, stderr)
+def _prepare_or_422(req: RunModuleRequest) -> PreparedExecution:
+    try:
+        return prepare_execution(req)
+    except ExecutionValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/executions/history")
@@ -89,74 +52,95 @@ def get_history(
 
 @router.post("/executions/run")
 def run_module(req: RunModuleRequest) -> RunModuleResponse:
-    module_code = req.module_code.strip().upper()
-    target = target_for_module(module_code)
-    if not target.implemented or not target.test_path:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Modulo {module_code or '(vacio)'} no automatizado",
-        )
-
-    pytest_target = target.test_path
-    if req.case_id:
-        case_ids = {case.case_id for case in test_cases_for_module(module_code)}
-        if req.case_id not in case_ids:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Caso {req.case_id} no pertenece al modulo {module_code}",
-            )
-        pytest_target = f"{target.test_path}::{req.case_id}"
-
-    run_id = _new_run_id()
-    evidence_dir = Path("evidencias") / run_id / module_code
-    evidence_dir.mkdir(parents=True, exist_ok=True)
-    report_path = evidence_dir / "pytest_report.html"
-
-    command = [
-        sys.executable, "-m", "pytest",
-        pytest_target,
-        "-q",
-        f"--html={report_path}",
-        "--self-contained-html",
-    ]
-    env = _build_env(req.credentials, run_id, module_code, req.test_cards, req.test_accounts, req.test_clients)
-    completed = subprocess.run(command, capture_output=True, text=True, env=env)
-
-    stdout = mask_secret(completed.stdout, req.credentials.password)
-    stderr = mask_secret(completed.stderr, req.credentials.password)
-    status = _status_from_pytest(completed.returncode, stdout, stderr)
-
-    (evidence_dir / "pytest_stdout.txt").write_text(stdout, encoding="utf-8")
-    (evidence_dir / "pytest_stderr.txt").write_text(stderr, encoding="utf-8")
-
-    result = RunModuleResponse(
-        run_id=run_id,
-        module_code=module_code,
-        status=status,
-        returncode=completed.returncode,
-        stdout=stdout,
-        stderr=stderr,
-        evidence_path=str(evidence_dir),
-        timestamp=datetime.now().isoformat(),
-        case_id=req.case_id,
+    prepared = _prepare_or_422(req)
+    return run_prepared_execution(
+        prepared,
+        history_store=HISTORY_STORE,
+        command_runner=subprocess.run,
     )
-    HISTORY_STORE.record(ExecutionHistoryItem.model_validate(result.model_dump()))
-    return result
+
+
+def _run_job(prepared: PreparedExecution) -> None:
+    if not JOB_MANAGER.mark_running(prepared.run_id):
+        result = cancel_prepared_execution(
+            prepared,
+            history_store=HISTORY_STORE,
+        )
+        JOB_MANAGER.complete(prepared.run_id, result)
+        return
+
+    try:
+        result = run_cancellable_execution(
+            prepared,
+            history_store=HISTORY_STORE,
+            process_factory=subprocess.Popen,
+            on_process=lambda process: JOB_MANAGER.bind_process(
+                prepared.run_id, process
+            ),
+            is_cancel_requested=lambda: JOB_MANAGER.is_cancel_requested(
+                prepared.run_id
+            ),
+        )
+    except Exception as exc:
+        JOB_MANAGER.fail(prepared.run_id, str(exc))
+        return
+    JOB_MANAGER.complete(prepared.run_id, result)
+
+
+@router.post(
+    "/executions/jobs",
+    response_model=ExecutionJobResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def create_execution_job(
+    req: RunModuleRequest, background_tasks: BackgroundTasks
+) -> ExecutionJobResponse:
+    prepared = _prepare_or_422(req)
+    job = JOB_MANAGER.create(
+        prepared.run_id,
+        prepared.module_code,
+        prepared.case_id,
+    )
+    background_tasks.add_task(_run_job, prepared)
+    return job
+
+
+@router.get("/executions/jobs/{job_id}")
+def get_execution_job(job_id: str) -> ExecutionJobResponse:
+    job = JOB_MANAGER.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Ejecucion no encontrada")
+    return job
+
+
+@router.delete("/executions/jobs/{job_id}")
+def cancel_execution_job(job_id: str) -> ExecutionJobResponse:
+    job = JOB_MANAGER.cancel(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Ejecucion no encontrada")
+    return job
 
 
 @router.post("/executions/run-batch")
 def run_batch(modules: list[RunModuleRequest]) -> dict[str, object]:
     results: list[RunModuleResponse | dict[str, str]] = []
-    for m in modules:
+    for module in modules:
         try:
-            r = run_module(m)
-            results.append(r)
+            results.append(run_module(module))
         except HTTPException as exc:
-            results.append({
-                "module_code": m.module_code,
-                "status": "ERROR",
-                "error": str(exc.detail),
-            })
-        except Exception as e:
-            results.append({"module_code": m.module_code, "status": "ERROR", "error": str(e)})
+            results.append(
+                {
+                    "module_code": module.module_code,
+                    "status": "ERROR",
+                    "error": str(exc.detail),
+                }
+            )
+        except Exception as exc:
+            results.append(
+                {
+                    "module_code": module.module_code,
+                    "status": "ERROR",
+                    "error": str(exc),
+                }
+            )
     return {"total": len(modules), "results": results}

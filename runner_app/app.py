@@ -1,4 +1,4 @@
-"""Aplicacion FastAPI del runner CMS Automation - API REST + WebSocket."""
+"""Aplicacion FastAPI del runner CMS Automation."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api.router import api_router
-from .api.ws import router as ws_router
 
 APP_VERSION = "2.0.0"
 FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
@@ -40,7 +39,6 @@ def create_app() -> FastAPI:
     )
 
     application.include_router(api_router)
-    application.include_router(ws_router)
 
     @application.get("/health")
     def health() -> dict[str, str]:
