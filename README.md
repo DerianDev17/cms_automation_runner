@@ -129,6 +129,7 @@ $env:CMS_RUNNER_CORS_ORIGINS = "https://runner.ejemplo.local"
 $env:CMS_RUNNER_MAX_CONCURRENT_JOBS = "2"
 $env:CMS_RUNNER_MAX_PENDING_JOBS = "10"
 $env:CMS_RUNNER_EXECUTION_TIMEOUT_SECONDS = "1800"
+$env:CMS_RUNNER_MAX_EVIDENCE_RUNS = "100"
 python -m runner_app --host 0.0.0.0 --port 8010
 ```
 
@@ -137,7 +138,8 @@ producción la cookie es `Secure`, por lo que el servicio debe publicarse detrá
 de un proxy HTTPS. El endpoint `/health` permanece público para monitoreo, pero
 solo informa estado, versión y si la autenticación está activa.
 Los límites del ejemplo permiten dos automatizaciones simultáneas, hasta diez
-trabajos pendientes y un máximo de treinta minutos por ejecución.
+trabajos pendientes, un máximo de treinta minutos por ejecución y conservan
+las cien ejecuciones completadas más recientes.
 Usa `/health/ready` como comprobación de disponibilidad: valida el frontend,
 el almacenamiento de evidencias y el navegador requerido por Playwright.
 

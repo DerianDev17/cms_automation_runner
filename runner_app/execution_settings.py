@@ -11,6 +11,7 @@ class ExecutionSettings:
     max_concurrent_jobs: int = 2
     max_pending_jobs: int = 10
     timeout_seconds: int = 1_800
+    max_evidence_runs: int = 100
 
     @classmethod
     def from_environment(cls) -> "ExecutionSettings":
@@ -23,6 +24,9 @@ class ExecutionSettings:
             ),
             timeout_seconds=_integer_environment(
                 "CMS_RUNNER_EXECUTION_TIMEOUT_SECONDS", 1_800
+            ),
+            max_evidence_runs=_integer_environment(
+                "CMS_RUNNER_MAX_EVIDENCE_RUNS", 100
             ),
         )
         settings.validate()
@@ -40,6 +44,10 @@ class ExecutionSettings:
         if not 60 <= self.timeout_seconds <= 14_400:
             raise RuntimeError(
                 "CMS_RUNNER_EXECUTION_TIMEOUT_SECONDS debe estar entre 60 y 14400"
+            )
+        if not 10 <= self.max_evidence_runs <= 10_000:
+            raise RuntimeError(
+                "CMS_RUNNER_MAX_EVIDENCE_RUNS debe estar entre 10 y 10000"
             )
 
 

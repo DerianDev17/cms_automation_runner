@@ -31,8 +31,10 @@ from ..readiness import browser_executable_available
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-HISTORY_STORE = ExecutionHistoryStore()
 EXECUTION_SETTINGS = ExecutionSettings.from_environment()
+HISTORY_STORE = ExecutionHistoryStore(
+    max_runs=EXECUTION_SETTINGS.max_evidence_runs,
+)
 JOB_MANAGER = ExecutionJobManager(
     max_concurrent_jobs=EXECUTION_SETTINGS.max_concurrent_jobs,
     max_pending_jobs=EXECUTION_SETTINGS.max_pending_jobs,

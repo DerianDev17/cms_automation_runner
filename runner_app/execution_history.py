@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from .evidence_retention import prune_completed_evidence_runs
 from .paths import EVIDENCE_ROOT
 
 
@@ -23,8 +24,14 @@ class ExecutionHistoryItem(BaseModel):
 class ExecutionHistoryStore:
     """Guarda metadatos pequeños; stdout y stderr permanecen en sus archivos."""
 
-    def __init__(self, evidence_root: str | Path = EVIDENCE_ROOT) -> None:
+    def __init__(
+        self,
+        evidence_root: str | Path = EVIDENCE_ROOT,
+        *,
+        max_runs: int | None = None,
+    ) -> None:
         self.evidence_root = Path(evidence_root)
+        self.max_runs = max_runs
 
     def record(self, item: ExecutionHistoryItem) -> None:
         run_dir = self.evidence_root / item.run_id
@@ -45,6 +52,8 @@ class ExecutionHistoryStore:
             encoding="utf-8",
         )
         temporary_path.replace(summary_path)
+        if self.max_runs is not None:
+            prune_completed_evidence_runs(self.evidence_root, self.max_runs)
 
     def list(self, limit: int) -> list[ExecutionHistoryItem]:
         if not self.evidence_root.exists():
