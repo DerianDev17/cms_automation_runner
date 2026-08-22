@@ -364,30 +364,6 @@ class CM01Page:
         self.page.screenshot(path=str(path), full_page=True)
         return str(path)
 
-    def _run_single_legacy(self) -> None:
-        clients = get_runtime_clients()
-        if not clients:
-            raise DataUnavailable("No hay clientes definidos en TEST_CLIENTS para CM01")
-
-        cliente = clients[0].strip()
-        if "," in cliente:
-            partes = [p.strip() for p in cliente.split(",", 1)]
-            apellidos = partes[0]
-            nombres = partes[1] if len(partes) > 1 else ""
-        else:
-            apellidos = cliente
-            nombres = ""
-
-        self.open()
-        self.select_buscar_por("Consulta Por Nombre")
-        self.consultar_por_nombre(apellidos, nombres)
-        if not self.seleccionar_y_continuar_hasta_generales():
-            raise DataUnavailable(
-                "CM01: No se pudo llegar a la pestaña Generales con el cliente proporcionado. "
-                "Verifique que el cliente no tenga ya una tarjeta principal."
-            )
-        self.capture_evidencia("generales")
-
     @staticmethod
     def _parse_candidate(cliente: str) -> dict[str, str]:
         cliente = (cliente or "").strip()
