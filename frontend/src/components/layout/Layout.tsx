@@ -9,7 +9,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen">
       <Sidebar apiHealth={apiHealth} />
-      <div className="lg:ml-64">
+      <div className="lg:ml-72">
         <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-bg-primary)]/92 px-4 backdrop-blur-xl lg:hidden">
           <div>
             <span className="font-mono text-[11px] font-bold uppercase tracking-[0.24em] text-[var(--color-accent)]">
@@ -19,8 +19,10 @@ export default function Layout() {
           </div>
           <ApiStatus connection={apiHealth.connection} onRetry={apiHealth.refresh} />
         </header>
-        <main className="min-h-screen px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-9 xl:px-12">
-          <Outlet />
+        <main className="min-h-screen px-4 pb-28 pt-6 sm:px-6 lg:px-9 lg:pb-12 lg:pt-8 xl:px-12">
+          <div className="mx-auto w-full max-w-[1680px]">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

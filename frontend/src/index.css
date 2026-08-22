@@ -2,11 +2,11 @@
 
 @theme {
   --color-bg-primary: #070b10;
-  --color-bg-secondary: #111820;
-  --color-bg-tertiary: #19232d;
-  --color-bg-hover: #202c38;
-  --color-surface: #131b24;
-  --color-border: #273644;
+  --color-bg-secondary: #10171f;
+  --color-bg-tertiary: #17222c;
+  --color-bg-hover: #1c2934;
+  --color-surface: #121b24;
+  --color-border: #253541;
   --color-text-primary: #edf5f2;
   --color-text-secondary: #9aa9b2;
   --color-text-muted: #657581;
@@ -30,7 +30,8 @@ body {
   background-image:
     linear-gradient(rgba(48, 224, 164, 0.018) 1px, transparent 1px),
     linear-gradient(90deg, rgba(48, 224, 164, 0.018) 1px, transparent 1px),
-    radial-gradient(circle at 82% 3%, rgba(33, 118, 95, 0.12), transparent 30rem);
+    radial-gradient(circle at 82% 3%, rgba(33, 118, 95, 0.14), transparent 30rem),
+    radial-gradient(circle at 5% 88%, rgba(46, 92, 132, 0.08), transparent 26rem);
   background-size: 40px 40px, 40px 40px, auto;
   background-attachment: fixed;
   color: var(--color-text-primary);
@@ -39,6 +40,30 @@ body {
   min-width: 320px;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(115deg, transparent 0 62%, rgba(48, 224, 164, 0.018) 62% 62.1%, transparent 62.1%);
+  content: '';
+  pointer-events: none;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ui-rise-in {
+  animation: rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 button,

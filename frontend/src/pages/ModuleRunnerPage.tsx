@@ -6,6 +6,7 @@ import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { api, getErrorMessage } from '../services/api';
 import type { ExecutionResult, ModuleCaseInfo, ModuleInfo } from '../types';
+import { humanizeLabel } from '../utils/text';
 
 function caseTitle(name: string, module: ModuleInfo): string {
   const normalized = name
@@ -13,7 +14,7 @@ function caseTitle(name: string, module: ModuleInfo): string {
     .replace(new RegExp(`^${module.code.toLowerCase()}_?`, 'i'), '');
   if (normalized === 'run') return `Flujo principal de ${module.name}`;
 
-  const title = normalized.replaceAll('_', ' ');
+  const title = humanizeLabel(normalized);
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
@@ -85,13 +86,13 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
       <div className="max-w-2xl space-y-4">
         <PageState
           title={`No se pudo cargar ${moduleCode}`}
-          detail={loadError || 'Modulo no encontrado'}
+          detail={loadError || 'Módulo no encontrado'}
           tone="danger"
           actionLabel="REINTENTAR"
           onAction={reload}
         />
         <Link to="/modules" className="inline-block mt-4 text-xs text-[var(--color-info)] hover:underline">
-          ← Volver al catalogo
+          ← Volver al catálogo
         </Link>
       </div>
     );
@@ -109,17 +110,17 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
         <div className="relative flex items-start justify-between gap-6">
           <div>
             <Link to="/modules" className="text-[11px] font-mono text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors">
-              ← CATALOGO DE MODULOS
+              ← CATÁLOGO DE MÓDULOS
             </Link>
             <div className="flex items-center gap-3 mt-4">
               <span className="px-2.5 py-1 rounded bg-[var(--color-accent)]/10 text-[var(--color-accent)] font-mono font-bold text-sm">
                 {module.code}
               </span>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">{module.category}</span>
+              <span className="text-[10px] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">{humanizeLabel(module.category)}</span>
             </div>
-            <h2 className="text-3xl font-bold mt-3 tracking-tight">{module.name}</h2>
+            <h2 className="text-3xl font-bold mt-3 tracking-tight">{humanizeLabel(module.name)}</h2>
             <p className="text-sm text-[var(--color-text-secondary)] mt-2">
-              Selecciona un caso, configura el contexto y ejecuta la automatizacion real.
+              Selecciona un caso, configura el contexto y ejecuta la automatización real.
             </p>
           </div>
           <div className="hidden md:block text-right">
@@ -138,14 +139,14 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
             <div className="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold">Casos automatizados</h3>
-                <p className="text-[11px] text-[var(--color-text-muted)] mt-1">Descubiertos desde la suite pytest del modulo</p>
+                <p className="text-[11px] text-[var(--color-text-muted)] mt-1">Descubiertos desde la suite pytest del módulo</p>
               </div>
               <span className="text-xs font-mono text-[var(--color-info)]">{cases.length.toString().padStart(2, '0')}</span>
             </div>
 
             {cases.length === 0 ? (
               <div className="p-8 text-center text-sm text-[var(--color-warning)]">
-                El modulo esta catalogado, pero no se encontraron casos pytest ejecutables.
+                El módulo está catalogado, pero no se encontraron casos pytest ejecutables.
               </div>
             ) : (
               <div className="p-3 space-y-2" role="radiogroup" aria-label="Caso a ejecutar">
@@ -161,7 +162,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
                     />
                     <div className="flex-1">
                       <div className="text-sm font-medium">Todos los casos</div>
-                      <div className="text-[11px] text-[var(--color-text-muted)] font-mono mt-1">EJECUCION COMPLETA · {cases.length} CASOS</div>
+                    <div className="text-[11px] text-[var(--color-text-muted)] font-mono mt-1">EJECUCIÓN COMPLETA · {cases.length} CASOS</div>
                     </div>
                   </label>
                 )}
@@ -196,7 +197,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
                 <span className="w-2 h-2 rounded-full bg-[var(--color-danger)]/70" />
                 <span className="w-2 h-2 rounded-full bg-[var(--color-warning)]/70" />
                 <span className="w-2 h-2 rounded-full bg-[var(--color-accent)]/70" />
-                <h3 className="text-xs font-mono text-[var(--color-text-secondary)] ml-2">SALIDA DE EJECUCION</h3>
+                <h3 className="text-xs font-mono text-[var(--color-text-secondary)] ml-2">SALIDA DE EJECUCIÓN</h3>
               </div>
               {result && <span className="text-[10px] font-mono text-[var(--color-text-muted)]">RUN {result.run_id}</span>}
             </div>
@@ -210,11 +211,11 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
                   </div>
                   <div className="text-right text-[11px] font-mono opacity-80">
                     <div>{result.module_code}</div>
-                    <div className="mt-1">codigo {result.returncode ?? '-'}</div>
+                    <div className="mt-1">código {result.returncode ?? '-'}</div>
                   </div>
                 </div>
                 <pre className="px-5 pb-5 max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed font-mono text-[var(--color-text-secondary)]">
-                  {result.stdout || result.stderr || 'La ejecucion no produjo salida.'}
+                  {result.stdout || result.stderr || 'La ejecución no produjo salida.'}
                 </pre>
                 {result.stderr && result.stdout && (
                   <details className="border-t border-[var(--color-border)] px-5 py-3">
@@ -228,7 +229,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
                 <div>
                   <div className="text-2xl text-[var(--color-text-muted)] opacity-40">›_</div>
                   <p className="text-sm text-[var(--color-text-muted)] mt-3">
-                    {running ? 'Pytest esta ejecutando el caso seleccionado...' : 'La salida de pytest aparecera aqui.'}
+                    {running ? 'Pytest está ejecutando el caso seleccionado...' : 'La salida de pytest aparecerá aquí.'}
                   </p>
                 </div>
               </div>
@@ -239,7 +240,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
         <aside className="xl:sticky xl:top-8 border border-[var(--color-border)] rounded-xl bg-[var(--color-bg-secondary)] overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--color-border)]">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Contexto de ejecucion</h3>
+              <h3 className="text-sm font-semibold">Contexto de ejecución</h3>
               <span className="text-[10px] font-mono text-[var(--color-accent)]">CMS ENV</span>
             </div>
             <p className="text-[11px] text-[var(--color-text-muted)] mt-1">Las credenciales solo se envian al proceso de prueba.</p>
@@ -251,7 +252,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
             <div className="border-t border-[var(--color-border)] pt-5">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-[11px] uppercase tracking-wider text-[var(--color-text-secondary)]">Datos del caso</span>
-                <span className="text-[10px] font-mono text-[var(--color-info)]">{module.required_data.toUpperCase()}</span>
+                <span className="text-[10px] font-mono text-[var(--color-info)]">{humanizeLabel(module.required_data).toLocaleUpperCase('es')}</span>
               </div>
 
               {module.required_data === 'cards' && (
@@ -288,7 +289,7 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
               )}
               {module.required_data === 'none' && (
                 <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-primary)] p-3 text-[11px] text-[var(--color-text-muted)] leading-relaxed">
-                  Este modulo usa la configuracion general y no requiere una lista de datos adicional.
+                  Este módulo usa la configuración general y no requiere una lista de datos adicional.
                 </div>
               )}
             </div>
@@ -308,11 +309,11 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
             >
               {running ? 'EJECUTANDO PYTEST...' : effectiveSelectedCase ? 'EJECUTAR CASO' : 'EJECUTAR TODOS'}
             </button>
-            <p className="text-[10px] text-center text-[var(--color-text-muted)] truncate">Seleccion: {selectedLabel}</p>
+            <p className="text-[10px] text-center text-[var(--color-text-muted)] truncate">Selección: {selectedLabel}</p>
 
             {result?.evidence_path && (
               <Link to="/evidence" className="block text-center text-xs text-[var(--color-info)] hover:underline">
-                Abrir evidencias de la ejecucion →
+                Abrir evidencias de la ejecución →
               </Link>
             )}
           </div>
@@ -328,8 +329,8 @@ export default function ModuleRunnerPage() {
   if (!moduleCode) {
     return (
       <PageState
-        title="Codigo de modulo no valido"
-        detail="Vuelve al catalogo y selecciona un modulo disponible."
+        title="Código de módulo no válido"
+        detail="Vuelve al catálogo y selecciona un módulo disponible."
         tone="danger"
       />
     );
