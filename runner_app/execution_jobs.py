@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from threading import Lock
+from threading import Condition
 
 from .execution_models import ExecutionJobResponse, ExecutionJobState, RunModuleResponse
+from .process_control import terminate_process_tree
 
 
 TERMINAL_STATES: set[ExecutionJobState] = {"COMPLETED", "FAILED", "CANCELLED"}
+ProcessTerminator = Callable[[subprocess.Popen[str]], None]
+
+
+class JobCapacityError(RuntimeError):
+    """La cola o los espacios de ejecucion alcanzaron su limite."""
 
 
 def _now() -> str:
@@ -33,16 +41,37 @@ class _JobRecord:
 
 
 class ExecutionJobManager:
-    def __init__(self, max_retained_jobs: int = 100) -> None:
+    def __init__(
+        self,
+        max_retained_jobs: int = 100,
+        *,
+        max_concurrent_jobs: int = 2,
+        max_pending_jobs: int = 10,
+        process_terminator: ProcessTerminator = terminate_process_tree,
+    ) -> None:
+        if max_concurrent_jobs < 1 or max_pending_jobs < max_concurrent_jobs:
+            raise ValueError("Limites de ejecucion no validos")
         self.max_retained_jobs = max_retained_jobs
+        self.max_concurrent_jobs = max_concurrent_jobs
+        self.max_pending_jobs = max_pending_jobs
+        self.process_terminator = process_terminator
         self._jobs: dict[str, _JobRecord] = {}
-        self._lock = Lock()
+        self._condition = Condition()
+        self._active_executions = 0
 
     def create(
         self, job_id: str, module_code: str, case_id: str | None
     ) -> ExecutionJobResponse:
-        with self._lock:
+        with self._condition:
             self._discard_old_terminal_jobs()
+            pending_jobs = sum(
+                record.state not in TERMINAL_STATES
+                for record in self._jobs.values()
+            )
+            if pending_jobs >= self.max_pending_jobs:
+                raise JobCapacityError(
+                    "La cola de ejecuciones esta llena; intenta nuevamente mas tarde"
+                )
             record = _JobRecord(
                 job_id=job_id,
                 state="QUEUED",
@@ -54,7 +83,7 @@ class ExecutionJobManager:
             return self._snapshot(record)
 
     def mark_running(self, job_id: str) -> bool:
-        with self._lock:
+        with self._condition:
             record = self._jobs[job_id]
             record.started_at = _now()
             if record.cancel_requested:
@@ -67,32 +96,35 @@ class ExecutionJobManager:
         self, job_id: str, process: subprocess.Popen[str]
     ) -> None:
         should_terminate = False
-        with self._lock:
+        with self._condition:
             record = self._jobs[job_id]
             record.process = process
             should_terminate = record.cancel_requested
         if should_terminate and process.poll() is None:
-            process.terminate()
+            self.process_terminator(process)
 
     def is_cancel_requested(self, job_id: str) -> bool:
-        with self._lock:
+        with self._condition:
             return self._jobs[job_id].cancel_requested
 
     def complete(
         self, job_id: str, result: RunModuleResponse
     ) -> ExecutionJobResponse:
-        with self._lock:
+        with self._condition:
             record = self._jobs[job_id]
             record.result = result
             record.process = None
             record.finished_at = _now()
-            record.state = (
-                "CANCELLED" if result.status == "CANCELLED" else "COMPLETED"
-            )
+            if result.status == "CANCELLED":
+                record.state = "CANCELLED"
+            elif result.status == "COMPLETO":
+                record.state = "COMPLETED"
+            else:
+                record.state = "FAILED"
             return self._snapshot(record)
 
     def fail(self, job_id: str, error: str) -> ExecutionJobResponse:
-        with self._lock:
+        with self._condition:
             record = self._jobs[job_id]
             record.process = None
             record.finished_at = _now()
@@ -101,13 +133,13 @@ class ExecutionJobManager:
             return self._snapshot(record)
 
     def get(self, job_id: str) -> ExecutionJobResponse | None:
-        with self._lock:
+        with self._condition:
             record = self._jobs.get(job_id)
             return self._snapshot(record) if record else None
 
     def cancel(self, job_id: str) -> ExecutionJobResponse | None:
         process: subprocess.Popen[str] | None = None
-        with self._lock:
+        with self._condition:
             record = self._jobs.get(job_id)
             if not record:
                 return None
@@ -117,9 +149,44 @@ class ExecutionJobManager:
             record.state = "CANCELLING"
             process = record.process
             snapshot = self._snapshot(record)
+            self._condition.notify_all()
         if process and process.poll() is None:
-            process.terminate()
+            self.process_terminator(process)
         return snapshot
+
+    @contextmanager
+    def execution_slot(
+        self,
+        job_id: str | None = None,
+        *,
+        wait: bool = True,
+    ) -> Iterator[bool]:
+        """Reserva capacidad y despierta una espera si el trabajo fue cancelado."""
+        acquired = False
+        with self._condition:
+            while self._active_executions >= self.max_concurrent_jobs:
+                if job_id and self._jobs[job_id].cancel_requested:
+                    break
+                if not wait:
+                    raise JobCapacityError(
+                        "Se alcanzo el limite de ejecuciones simultaneas"
+                    )
+                self._condition.wait()
+            else:
+                if not job_id or not self._jobs[job_id].cancel_requested:
+                    self._active_executions += 1
+                    acquired = True
+
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                with self._condition:
+                    self._active_executions -= 1
+                    self._condition.notify_all()
+
+    def terminate(self, process: subprocess.Popen[str]) -> None:
+        self.process_terminator(process)
 
     def _discard_old_terminal_jobs(self) -> None:
         overflow = len(self._jobs) - self.max_retained_jobs + 1

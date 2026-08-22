@@ -1,4 +1,3 @@
-import subprocess
 from io import BytesIO
 
 import pytest
@@ -71,18 +70,19 @@ def test_evidence_list_returns_url_safe_relative_paths(monkeypatch, tmp_path):
 def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_path):
     captured: dict[str, object] = {}
 
-    def fake_run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    class FakeProcess:
+        returncode = 0
+
+        def communicate(self, timeout=None):
+            return "1 passed in 0.01s", ""
+
+    def fake_popen(command: list[str], **kwargs: object):
         captured["command"] = command
         captured["cwd"] = kwargs.get("cwd")
-        return subprocess.CompletedProcess(
-            args=command,
-            returncode=0,
-            stdout="1 passed in 0.01s",
-            stderr="",
-        )
+        return FakeProcess()
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(executions.subprocess, "run", fake_run)
+    monkeypatch.setattr(executions.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(execution_runner, "EVIDENCE_ROOT", tmp_path / "evidencias")
     monkeypatch.setattr(
         executions,

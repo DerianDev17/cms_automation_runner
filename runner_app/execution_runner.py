@@ -15,11 +15,11 @@ from .execution_catalog import target_for_module, test_cases_for_module
 from .execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 from .execution_models import RunModuleRequest, RunModuleResponse
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
+from .process_control import process_group_options, terminate_process_tree
 from .pytest_runner import mask_secret
 from .pytest_status import classify_pytest_status
 
 
-CompletedProcessRunner = Callable[..., subprocess.CompletedProcess[str]]
 ProcessFactory = Callable[..., subprocess.Popen[str]]
 
 
@@ -36,6 +36,7 @@ class PreparedExecution:
     command: list[str]
     env: dict[str, str]
     password: str
+    timeout_seconds: int
 
 
 def new_run_id() -> str:
@@ -63,7 +64,11 @@ def build_env(req: RunModuleRequest, run_id: str, module_code: str) -> dict[str,
     return env
 
 
-def prepare_execution(req: RunModuleRequest) -> PreparedExecution:
+def prepare_execution(
+    req: RunModuleRequest,
+    *,
+    timeout_seconds: int = 1_800,
+) -> PreparedExecution:
     module_code = req.module_code.strip().upper()
     target = target_for_module(module_code)
     if not target.implemented or not target.test_path:
@@ -82,7 +87,6 @@ def prepare_execution(req: RunModuleRequest) -> PreparedExecution:
 
     run_id = new_run_id()
     evidence_dir = EVIDENCE_ROOT / run_id / module_code
-    evidence_dir.mkdir(parents=True, exist_ok=True)
     report_path = evidence_dir / "pytest_report.html"
     command = [
         sys.executable,
@@ -101,6 +105,7 @@ def prepare_execution(req: RunModuleRequest) -> PreparedExecution:
         command=command,
         env=build_env(req, run_id, module_code),
         password=req.credentials.password,
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -113,6 +118,7 @@ def finish_execution(
     history_store: ExecutionHistoryStore,
     status_override: str | None = None,
 ) -> RunModuleResponse:
+    prepared.evidence_dir.mkdir(parents=True, exist_ok=True)
     safe_stdout = mask_secret(stdout, prepared.password)
     safe_stderr = mask_secret(stderr, prepared.password)
     status = status_override or classify_pytest_status(
@@ -141,28 +147,6 @@ def finish_execution(
     return result
 
 
-def run_prepared_execution(
-    prepared: PreparedExecution,
-    *,
-    history_store: ExecutionHistoryStore,
-    command_runner: CompletedProcessRunner = subprocess.run,
-) -> RunModuleResponse:
-    completed = command_runner(
-        prepared.command,
-        capture_output=True,
-        text=True,
-        env=prepared.env,
-        cwd=str(PROJECT_ROOT),
-    )
-    return finish_execution(
-        prepared,
-        returncode=completed.returncode,
-        stdout=completed.stdout,
-        stderr=completed.stderr,
-        history_store=history_store,
-    )
-
-
 def run_cancellable_execution(
     prepared: PreparedExecution,
     *,
@@ -178,11 +162,19 @@ def run_cancellable_execution(
         text=True,
         env=prepared.env,
         cwd=str(PROJECT_ROOT),
+        **process_group_options(),
     )
     on_process(process)
-    if is_cancel_requested() and process.poll() is None:
-        process.terminate()
-    stdout, stderr = process.communicate()
+    timed_out = False
+    try:
+        stdout, stderr = process.communicate(timeout=prepared.timeout_seconds)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        terminate_process_tree(process)
+        stdout, stderr = process.communicate()
+        stderr = (
+            f"{stderr}\nLa ejecucion supero el tiempo maximo permitido."
+        ).strip()
     was_cancelled = is_cancel_requested()
     return finish_execution(
         prepared,
@@ -190,7 +182,9 @@ def run_cancellable_execution(
         stdout=stdout,
         stderr=stderr,
         history_store=history_store,
-        status_override="CANCELLED" if was_cancelled else None,
+        status_override=(
+            "CANCELLED" if was_cancelled else "TIMEOUT" if timed_out else None
+        ),
     )
 
 

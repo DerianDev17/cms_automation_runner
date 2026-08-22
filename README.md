@@ -126,6 +126,9 @@ el servicio:
 $env:CMS_RUNNER_ENV = "production"
 $env:CMS_RUNNER_API_TOKEN = "reemplace-por-un-token-largo-y-aleatorio"
 $env:CMS_RUNNER_CORS_ORIGINS = "https://runner.ejemplo.local"
+$env:CMS_RUNNER_MAX_CONCURRENT_JOBS = "2"
+$env:CMS_RUNNER_MAX_PENDING_JOBS = "10"
+$env:CMS_RUNNER_EXECUTION_TIMEOUT_SECONDS = "1800"
 python -m runner_app --host 0.0.0.0 --port 8010
 ```
 
@@ -133,6 +136,8 @@ La interfaz solicita este token y crea una sesión en una cookie `HttpOnly`. En
 producción la cookie es `Secure`, por lo que el servicio debe publicarse detrás
 de un proxy HTTPS. El endpoint `/health` permanece público para monitoreo, pero
 solo informa estado, versión y si la autenticación está activa.
+Los límites del ejemplo permiten dos automatizaciones simultáneas, hasta diez
+trabajos pendientes y un máximo de treinta minutos por ejecución.
 
 - **Ejecutar toda la suite end-to-end**:
 

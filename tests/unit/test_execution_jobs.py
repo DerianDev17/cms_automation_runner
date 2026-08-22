@@ -1,10 +1,13 @@
-from fastapi import BackgroundTasks
+from threading import Thread
+
 import pytest
+from fastapi import BackgroundTasks
 
 from runner_app import execution_runner
 from runner_app.api import executions
 from runner_app.execution_history import ExecutionHistoryStore
-from runner_app.execution_jobs import ExecutionJobManager
+from runner_app.execution_jobs import ExecutionJobManager, JobCapacityError
+from runner_app.process_control import process_group_options
 
 
 class FakeProcess:
@@ -21,7 +24,7 @@ class FakeProcess:
         self.was_terminated = True
         self.returncode = -15
 
-    def communicate(self) -> tuple[str, str]:
+    def communicate(self, timeout: int | None = None) -> tuple[str, str]:
         if self.returncode is None:
             self.returncode = 0
         return self.stdout, self.stderr
@@ -56,21 +59,23 @@ def test_execution_job_endpoint_queues_background_work(monkeypatch, tmp_path):
     assert job.state == "QUEUED"
     assert job.module_code == "CM83"
     assert len(background_tasks.tasks) == 1
+    assert not (tmp_path / "evidencias" / job.job_id).exists()
 
 
 def test_execution_job_completes_and_records_masked_result(monkeypatch, tmp_path):
     fake_process = FakeProcess(stdout="secret\n1 passed in 0.01s")
+    process_options: dict[str, object] = {}
     manager = ExecutionJobManager()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(executions, "JOB_MANAGER", manager)
     monkeypatch.setattr(
         executions, "HISTORY_STORE", ExecutionHistoryStore(tmp_path / "evidencias")
     )
-    monkeypatch.setattr(
-        executions.subprocess,
-        "Popen",
-        lambda *args, **kwargs: fake_process,
-    )
+    def fake_popen(*args, **kwargs):
+        process_options.update(kwargs)
+        return fake_process
+
+    monkeypatch.setattr(executions.subprocess, "Popen", fake_popen)
     prepared = executions._prepare_or_422(_request(password="secret"))
     manager.create(prepared.run_id, prepared.module_code, prepared.case_id)
 
@@ -83,6 +88,7 @@ def test_execution_job_completes_and_records_masked_result(monkeypatch, tmp_path
     assert job.result.status == "COMPLETO"
     assert job.result.stdout == "***\n1 passed in 0.01s"
     assert len(executions.HISTORY_STORE.list(limit=10)) == 1
+    assert all(process_options[key] == value for key, value in process_group_options().items())
 
 
 def test_active_execution_job_terminates_process_when_cancelled():
@@ -127,3 +133,96 @@ def test_cancel_execution_job_rejects_unknown_id(monkeypatch):
         executions.cancel_execution_job("missing")
 
     assert exc_info.value.status_code == 404
+
+
+def test_failed_test_marks_job_as_failed(monkeypatch, tmp_path):
+    fake_process = FakeProcess(stdout="1 failed in 0.01s")
+    fake_process.returncode = 1
+    manager = ExecutionJobManager()
+    monkeypatch.setattr(executions, "JOB_MANAGER", manager)
+    monkeypatch.setattr(executions.subprocess, "Popen", lambda *args, **kwargs: fake_process)
+    prepared = executions._prepare_or_422(_request())
+    manager.create(prepared.run_id, prepared.module_code, prepared.case_id)
+
+    executions._run_job(prepared)
+
+    job = manager.get(prepared.run_id)
+    assert job is not None
+    assert job.state == "FAILED"
+    assert job.result is not None
+    assert job.result.status != "COMPLETO"
+
+
+def test_job_manager_rejects_work_when_queue_is_full():
+    manager = ExecutionJobManager(max_concurrent_jobs=1, max_pending_jobs=2)
+    manager.create("run-1", "CM83", None)
+    manager.create("run-2", "CM83", None)
+
+    with pytest.raises(JobCapacityError):
+        manager.create("run-3", "CM83", None)
+
+
+def test_execution_job_endpoint_returns_429_when_queue_is_full(monkeypatch):
+    manager = ExecutionJobManager(max_concurrent_jobs=1, max_pending_jobs=1)
+    manager.create("existing", "CM83", None)
+    monkeypatch.setattr(executions, "JOB_MANAGER", manager)
+    background_tasks = BackgroundTasks()
+
+    with pytest.raises(executions.HTTPException) as exc_info:
+        executions.create_execution_job(_request(), background_tasks)
+
+    assert exc_info.value.status_code == 429
+    assert background_tasks.tasks == []
+
+
+def test_execution_slot_rejects_immediate_work_at_concurrency_limit():
+    manager = ExecutionJobManager(max_concurrent_jobs=1, max_pending_jobs=1)
+
+    with manager.execution_slot():
+        with pytest.raises(JobCapacityError):
+            with manager.execution_slot(wait=False):
+                pass
+
+
+def test_execution_timeout_terminates_process_tree_and_records_failure(monkeypatch, tmp_path):
+    class TimeoutProcess(FakeProcess):
+        def communicate(self, timeout: int | None = None) -> tuple[str, str]:
+            if timeout is not None:
+                raise execution_runner.subprocess.TimeoutExpired("pytest", timeout)
+            return super().communicate()
+
+    fake_process = TimeoutProcess()
+    manager = ExecutionJobManager()
+    monkeypatch.setattr(executions, "JOB_MANAGER", manager)
+    monkeypatch.setattr(executions.subprocess, "Popen", lambda *args, **kwargs: fake_process)
+    prepared = executions._prepare_or_422(_request())
+    manager.create(prepared.run_id, prepared.module_code, prepared.case_id)
+
+    executions._run_job(prepared)
+
+    job = manager.get(prepared.run_id)
+    assert fake_process.was_terminated is True
+    assert job is not None
+    assert job.state == "FAILED"
+    assert job.result is not None
+    assert job.result.status == "TIMEOUT"
+    assert "tiempo maximo" in job.result.stderr
+
+
+def test_cancelling_queued_job_releases_its_wait_without_a_free_slot():
+    manager = ExecutionJobManager(max_concurrent_jobs=1, max_pending_jobs=2)
+    manager.create("queued", "CM83", None)
+    acquired_result: list[bool] = []
+
+    def wait_for_slot():
+        with manager.execution_slot("queued") as acquired:
+            acquired_result.append(acquired)
+
+    with manager.execution_slot():
+        worker = Thread(target=wait_for_slot)
+        worker.start()
+        manager.cancel("queued")
+        worker.join(timeout=1)
+
+    assert worker.is_alive() is False
+    assert acquired_result == [False]
