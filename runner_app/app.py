@@ -27,9 +27,11 @@ DEFAULT_CORS_ORIGINS = (
 )
 
 
-def _cors_origins() -> list[str]:
+def _cors_origins(settings: RunnerSecuritySettings) -> list[str]:
     configured = os.getenv("CMS_RUNNER_CORS_ORIGINS")
     if not configured:
+        if settings.is_production:
+            return []
         return list(DEFAULT_CORS_ORIGINS)
     return [origin.strip() for origin in configured.split(",") if origin.strip()]
 
@@ -51,7 +53,7 @@ def create_app(
         RunnerSecurityMiddleware,
         settings=settings,
     )
-    origins = _cors_origins()
+    origins = _cors_origins(settings)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -59,7 +61,10 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(
+        SecurityHeadersMiddleware,
+        enable_hsts=settings.is_production,
+    )
 
     application.include_router(auth_router)
     application.include_router(api_router)

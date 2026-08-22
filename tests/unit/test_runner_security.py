@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from runner_app.app import create_app
+from runner_app.app import _cors_origins, create_app
 from runner_app.security import RunnerSecuritySettings
 
 
@@ -88,6 +88,9 @@ def test_protected_api_rejects_request_without_token():
     assert headers["www-authenticate"] == "Bearer"
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["x-frame-options"] == "DENY"
+    assert headers["cache-control"] == "no-store"
+    assert headers["strict-transport-security"] == "max-age=31536000"
+    assert "default-src 'self'" in headers["content-security-policy"]
 
 
 def test_protected_api_accepts_bearer_token():
@@ -172,3 +175,23 @@ def test_invalid_session_token_is_rejected():
 
     assert status == 401
     assert json.loads(body) == {"detail": "Token no valido"}
+
+
+def test_production_cors_is_closed_unless_explicitly_configured(monkeypatch):
+    monkeypatch.delenv("CMS_RUNNER_CORS_ORIGINS", raising=False)
+
+    assert _cors_origins(_production_settings()) == []
+
+    monkeypatch.setenv("CMS_RUNNER_CORS_ORIGINS", "https://runner.example")
+    assert _cors_origins(_production_settings()) == ["https://runner.example"]
+
+
+def test_development_response_does_not_enable_hsts():
+    application = create_app(
+        RunnerSecuritySettings(environment="development", api_token="")
+    )
+
+    status, headers, _ = _request(application, "/health")
+
+    assert status == 200
+    assert "strict-transport-security" not in headers

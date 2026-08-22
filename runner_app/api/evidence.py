@@ -81,7 +81,10 @@ def serve_evidence_file(relative_path: str):
         ".html": "text/html",
         ".txt": "text/plain",
     }
+    suffix = full_path.suffix.lower()
     return FileResponse(
         full_path,
-        media_type=media_map.get(full_path.suffix.lower(), "application/octet-stream"),
+        media_type=media_map.get(suffix, "application/octet-stream"),
+        filename=full_path.name if suffix == ".html" else None,
+        content_disposition_type="attachment",
     )

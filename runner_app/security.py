@@ -158,8 +158,9 @@ class RunnerSecurityMiddleware:
 
 
 class SecurityHeadersMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, enable_hsts: bool = False) -> None:
         self.app = app
+        self.enable_hsts = enable_hsts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         async def send_with_security_headers(message: Message) -> None:
@@ -167,10 +168,23 @@ class SecurityHeadersMiddleware:
                 headers = MutableHeaders(scope=message)
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["X-Frame-Options"] = "DENY"
+                headers["X-XSS-Protection"] = "0"
                 headers["Referrer-Policy"] = "no-referrer"
+                headers["Cross-Origin-Opener-Policy"] = "same-origin"
                 headers["Permissions-Policy"] = (
                     "camera=(), microphone=(), geolocation=()"
                 )
+                headers["Content-Security-Policy"] = (
+                    "default-src 'self'; base-uri 'none'; form-action 'self'; "
+                    "frame-ancestors 'none'; object-src 'none'; script-src 'self'; "
+                    "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                    "media-src 'self'; connect-src 'self'"
+                )
+                path = scope.get("path", "")
+                if path == "/api" or path.startswith(("/api/", "/auth/")):
+                    headers["Cache-Control"] = "no-store"
+                if self.enable_hsts:
+                    headers["Strict-Transport-Security"] = "max-age=31536000"
             await send(message)
 
         await self.app(scope, receive, send_with_security_headers)

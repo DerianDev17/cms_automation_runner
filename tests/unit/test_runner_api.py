@@ -67,6 +67,19 @@ def test_evidence_list_returns_url_safe_relative_paths(monkeypatch, tmp_path):
     assert result["files"][0]["relative_path"] == "run-1/CM83/captura.png"
 
 
+def test_html_evidence_is_downloaded_instead_of_rendered(monkeypatch, tmp_path):
+    evidence_root = tmp_path / "evidencias"
+    report = evidence_root / "run-1" / "CM35" / "pytest_report.html"
+    report.parent.mkdir(parents=True)
+    report.write_text("<script>alert('unsafe')</script>", encoding="utf-8")
+    monkeypatch.setattr(evidence, "EVIDENCE_ROOT", evidence_root)
+
+    response = evidence.serve_evidence_file("run-1/CM35/pytest_report.html")
+
+    assert response.media_type == "text/html"
+    assert response.headers["content-disposition"].startswith("attachment;")
+
+
 def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_path):
     captured: dict[str, object] = {}
 

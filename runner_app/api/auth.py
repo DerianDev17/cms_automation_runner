@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..security import (
     SESSION_COOKIE_NAME,
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class SessionRequest(BaseModel):
-    token: str
+    token: str = Field(max_length=4_096)
 
 
 def _settings(request: Request) -> RunnerSecuritySettings:
