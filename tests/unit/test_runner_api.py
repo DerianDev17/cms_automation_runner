@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from runner_app import __main__ as runner_main
 from runner_app.api import evidence, executions
 from runner_app.app import APP_VERSION, create_app
+from runner_app.execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 
 
 def test_create_app_exposes_health_route():
@@ -116,3 +117,38 @@ def test_execution_rejects_case_from_another_module():
         executions.run_module(request)
 
     assert exc_info.value.status_code == 422
+
+
+def test_execution_history_survives_store_recreation(tmp_path):
+    evidence_root = tmp_path / "evidencias"
+    item = ExecutionHistoryItem(
+        run_id="20260821_120000_deadbeef",
+        module_code="CM35",
+        case_id="test_cm35_parametros_costos",
+        status="COMPLETO",
+        returncode=0,
+        evidence_path="evidencias/20260821_120000_deadbeef/CM35",
+        timestamp="2026-08-21T12:00:01",
+    )
+
+    ExecutionHistoryStore(evidence_root).record(item)
+    restored = ExecutionHistoryStore(evidence_root).list(limit=20)
+
+    assert restored == [item]
+    assert (evidence_root / item.run_id / "summary.json").exists()
+
+
+def test_execution_history_ignores_damaged_summary(tmp_path):
+    summary = tmp_path / "evidencias" / "broken" / "summary.json"
+    summary.parent.mkdir(parents=True)
+    summary.write_text("not-json", encoding="utf-8")
+
+    assert ExecutionHistoryStore(tmp_path / "evidencias").list(limit=20) == []
+
+
+def test_run_ids_are_unique_and_keep_readable_timestamp():
+    first = executions._new_run_id()
+    second = executions._new_run_id()
+
+    assert first != second
+    assert len(first.split("_")) == 3

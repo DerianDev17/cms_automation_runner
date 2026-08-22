@@ -5,21 +5,22 @@ from __future__ import annotations
 import sys
 import subprocess
 import os
-from collections import deque
 from typing import Annotated
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from ..execution_catalog import target_for_module, test_cases_for_module
+from ..execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 from ..pytest_runner import mask_secret
 from ..pytest_status import classify_pytest_status
 
 router = APIRouter()
 
-EXECUTION_HISTORY: deque[dict] = deque(maxlen=200)
+HISTORY_STORE = ExecutionHistoryStore()
 
 
 class CredentialsRequest(BaseModel):
@@ -38,15 +39,14 @@ class RunModuleRequest(BaseModel):
     test_clients: str = ""
 
 
-class RunModuleResponse(BaseModel):
-    run_id: str
-    module_code: str
-    status: str
-    returncode: int
+class RunModuleResponse(ExecutionHistoryItem):
     stdout: str
     stderr: str
-    evidence_path: str | None = None
-    timestamp: str
+
+
+def _new_run_id() -> str:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return f"{timestamp}_{uuid4().hex[:8]}"
 
 
 def _build_env(credentials: CredentialsRequest, run_id: str, module_code: str, test_cards: str = "", test_accounts: str = "", test_clients: str = "") -> dict[str, str]:
@@ -81,8 +81,10 @@ def _status_from_pytest(returncode: int, stdout: str, stderr: str) -> str:
 
 
 @router.get("/executions/history")
-def get_history(limit: Annotated[int, Query(ge=1, le=200)] = 20) -> list[dict]:
-    return list(EXECUTION_HISTORY)[-limit:]
+def get_history(
+    limit: Annotated[int, Query(ge=1, le=200)] = 20,
+) -> list[ExecutionHistoryItem]:
+    return HISTORY_STORE.list(limit)
 
 
 @router.post("/executions/run")
@@ -105,7 +107,7 @@ def run_module(req: RunModuleRequest) -> RunModuleResponse:
             )
         pytest_target = f"{target.test_path}::{req.case_id}"
 
-    run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_id = _new_run_id()
     evidence_dir = Path("evidencias") / run_id / module_code
     evidence_dir.mkdir(parents=True, exist_ok=True)
     report_path = evidence_dir / "pytest_report.html"
@@ -136,8 +138,9 @@ def run_module(req: RunModuleRequest) -> RunModuleResponse:
         stderr=stderr,
         evidence_path=str(evidence_dir),
         timestamp=datetime.now().isoformat(),
+        case_id=req.case_id,
     )
-    EXECUTION_HISTORY.append(result.model_dump())
+    HISTORY_STORE.record(ExecutionHistoryItem.model_validate(result.model_dump()))
     return result
 
 
