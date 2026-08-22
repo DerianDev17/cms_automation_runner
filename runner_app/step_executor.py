@@ -11,7 +11,11 @@ from pathlib import Path
 from uuid import uuid4
 
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
+from .process_control import process_group_options, terminate_process_tree
 from .pytest_runner import mask_secret
+
+
+STEP_EXECUTION_TIMEOUT_SECONDS = 300
 
 
 def execute_steps_via_pytest(
@@ -41,7 +45,11 @@ def execute_steps_via_pytest(
         env["ADMIN_PASS"] = credentials["password"]
     if credentials.get("office"):
         env["ADMIN_OFFICE"] = credentials["office"]
-    env["CMS_BASE_URL"] = credentials.get("base_url", "https://atmfrontqa2.coonecta.com.ec/ExtremeWebTs")
+    env["CMS_BASE_URL"] = (
+        credentials.get("base_url")
+        or os.getenv("CMS_BASE_URL")
+        or "https://atmfrontqa2.coonecta.com.ec/ExtremeWebTs"
+    )
     env["CMS_RUNNER_EVIDENCE_DIR"] = str(EVIDENCE_ROOT)
 
     if test_data:
@@ -53,30 +61,40 @@ def execute_steps_via_pytest(
             env["TEST_CLIENTS"] = test_data["clients"]
 
     try:
-        result = subprocess.run(
+        process = subprocess.Popen(
             [sys.executable, str(script_path)],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=300,
             env=env,
             cwd=str(PROJECT_ROOT),
+            **process_group_options(),
         )
         try:
-            parsed = json.loads(result.stdout.strip().split("\n")[-1])
+            stdout, stderr = process.communicate(
+                timeout=STEP_EXECUTION_TIMEOUT_SECONDS
+            )
+        except subprocess.TimeoutExpired:
+            terminate_process_tree(process)
+            process.communicate()
+            return {"status": "TIMEOUT", "results": []}
+
+        try:
+            parsed = json.loads(stdout.strip().split("\n")[-1])
             normalized = _normalize_step_execution_result(parsed)
-            if result.returncode != 0:
+            if process.returncode != 0:
                 normalized["status"] = "AUTOMATION_ERROR"
-                normalized["stderr"] = _mask_output(result.stderr[-2000:], credentials.get("password", ""))
+                normalized["stderr"] = _mask_output(
+                    stderr[-2000:], credentials.get("password", "")
+                )
             return _mask_sensitive_values(normalized, credentials.get("password", ""))
         except (json.JSONDecodeError, IndexError):
             return {
                 "status": "SCRIPT_ERROR",
-                "stdout": _mask_output(result.stdout[-2000:], credentials.get("password", "")),
-                "stderr": _mask_output(result.stderr[-2000:], credentials.get("password", "")),
+                "stdout": _mask_output(stdout[-2000:], credentials.get("password", "")),
+                "stderr": _mask_output(stderr[-2000:], credentials.get("password", "")),
                 "results": [],
             }
-    except subprocess.TimeoutExpired:
-        return {"status": "TIMEOUT", "results": []}
     finally:
         try:
             script_path.unlink(missing_ok=True)

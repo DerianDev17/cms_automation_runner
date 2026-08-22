@@ -2,19 +2,43 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
+from cms_automation.runner_app.execution_models import (
+    CredentialsRequest,
+    ExecuteStepsRequest,
+)
+from cms_automation.runner_app.process_control import process_group_options
 from cms_automation.runner_app.step_executor import execute_steps_via_pytest
 
 
+class FakeProcess:
+    def __init__(self, *, returncode: int | None, stdout: str, stderr: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+        self.was_terminated = False
+
+    def communicate(self, timeout: int | None = None) -> tuple[str, str]:
+        return self.stdout, self.stderr
+
+    def poll(self) -> int | None:
+        return self.returncode
+
+    def terminate(self) -> None:
+        self.was_terminated = True
+        self.returncode = -15
+
+
 def test_step_executor_rejects_failed_step_even_if_script_reports_complete(monkeypatch):
-    def fake_run(*args, **kwargs):
-        return subprocess.CompletedProcess(
-            args=args[0],
+    def fake_popen(*args, **kwargs):
+        return FakeProcess(
             returncode=0,
             stdout='trace\n{"status": "COMPLETO", "results": [{"step": 1, "status": "ok"}, {"step": 2, "status": "failed", "reason": "elemento no encontrado"}]}',
-            stderr="",
         )
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
 
     result = execute_steps_via_pytest([{"action": "click", "selector": "#btn"}], "CM14", {})
 
@@ -22,15 +46,13 @@ def test_step_executor_rejects_failed_step_even_if_script_reports_complete(monke
 
 
 def test_step_executor_rejects_manual_validation_as_incomplete(monkeypatch):
-    def fake_run(*args, **kwargs):
-        return subprocess.CompletedProcess(
-            args=args[0],
+    def fake_popen(*args, **kwargs):
+        return FakeProcess(
             returncode=0,
             stdout='{"status": "COMPLETO", "results": [{"step": 1, "action": "assert", "status": "ok", "reason": "validacion manual"}]}',
-            stderr="",
         )
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
 
     result = execute_steps_via_pytest([{"action": "assert"}], "CM14", {})
 
@@ -42,13 +64,13 @@ def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypa
     captured: dict = {}
     password = 'secret-"value"'
 
-    def fake_run(command, **kwargs):
+    def fake_popen(command, **kwargs):
         script_path = Path(command[1])
         captured["path"] = script_path
         captured["script"] = script_path.read_text(encoding="utf-8")
         captured["env"] = kwargs["env"]
-        return subprocess.CompletedProcess(
-            args=command,
+        captured.update(kwargs)
+        return FakeProcess(
             returncode=1,
             stdout=json.dumps(
                 {
@@ -60,7 +82,7 @@ def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypa
         )
 
     monkeypatch.setattr("cms_automation.runner_app.step_executor.tempfile.gettempdir", lambda: str(tmp_path))
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
 
     result = execute_steps_via_pytest(
         [{"action": "click", "selector": "#btn"}],
@@ -73,6 +95,7 @@ def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypa
     compile(captured["script"], str(captured["path"]), "exec")
     assert captured["env"]["ADMIN_PASS"] == password
     assert captured["env"]["ADMIN_USER"] == "qa-user"
+    assert all(captured[key] == value for key, value in process_group_options().items())
     assert password not in str(result)
     assert "***" in str(result)
     assert not captured["path"].exists()
@@ -81,20 +104,47 @@ def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypa
 def test_step_executor_uses_a_unique_temporary_script_per_execution(monkeypatch, tmp_path):
     script_paths: list[Path] = []
 
-    def fake_run(command, **kwargs):
+    def fake_popen(command, **kwargs):
         script_paths.append(Path(command[1]))
-        return subprocess.CompletedProcess(
-            args=command,
+        return FakeProcess(
             returncode=0,
             stdout='{"status": "COMPLETO", "results": [{"step": 1, "status": "ok"}]}',
-            stderr="",
         )
 
     monkeypatch.setattr("cms_automation.runner_app.step_executor.tempfile.gettempdir", lambda: str(tmp_path))
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
 
     execute_steps_via_pytest([{"action": "click"}], "CM35", {})
     execute_steps_via_pytest([{"action": "click"}], "CM35", {})
 
     assert len(set(script_paths)) == 2
     assert all(not path.exists() for path in script_paths)
+
+
+def test_step_executor_terminates_process_after_timeout(monkeypatch, tmp_path):
+    class TimeoutProcess(FakeProcess):
+        def communicate(self, timeout: int | None = None) -> tuple[str, str]:
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("steps", timeout)
+            return "", ""
+
+    process = TimeoutProcess(returncode=None, stdout="")
+    monkeypatch.setattr("cms_automation.runner_app.step_executor.tempfile.gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: process)
+
+    result = execute_steps_via_pytest([{"action": "click"}], "CM35", {})
+
+    assert result == {"status": "TIMEOUT", "results": []}
+    assert process.was_terminated is True
+
+
+def test_step_request_rejects_unsafe_wait_and_base_url():
+    with pytest.raises(ValidationError):
+        ExecuteStepsRequest(
+            steps=[{"action": "wait", "value": "999999"}],
+            module_code="CM35",
+            credentials=CredentialsRequest(),
+        )
+
+    with pytest.raises(ValidationError):
+        CredentialsRequest(base_url="file:///sensitive/path")

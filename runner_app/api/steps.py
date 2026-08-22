@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
+from ..execution_jobs import JobCapacityError
+from ..execution_models import ExecuteStepsRequest, ParseStepsRequest
 from ..step_executor import execute_steps_via_pytest
 from ..step_parser import parse_to_dict
 
@@ -11,21 +13,26 @@ router = APIRouter(prefix="/steps")
 
 
 @router.post("/parse")
-def parse_steps(body: dict):
+def parse_steps(body: ParseStepsRequest):
     """Parsea una descripcion en texto libre a pasos estructurados."""
-    description = body.get("description", "")
-    module_code = body.get("module_code", "")
-    return {"module_code": module_code, "steps": parse_to_dict(description, module_code)}
+    return {
+        "module_code": body.module_code,
+        "steps": parse_to_dict(body.description, body.module_code),
+    }
 
 
 @router.post("/execute")
-def execute_steps(body: dict):
-    """Ejecuta pasos parseados contra el CMS real.
-    Body: {steps, module_code, credentials, test_data}
-    """
-    steps = body.get("steps", [])
-    module_code = body.get("module_code", "")
-    credentials = body.get("credentials", {})
-    test_data = body.get("test_data")
-    result = execute_steps_via_pytest(steps, module_code, credentials, test_data)
-    return result
+def execute_steps(body: ExecuteStepsRequest):
+    """Ejecuta una secuencia validada contra el CMS real."""
+    from .executions import JOB_MANAGER
+
+    try:
+        with JOB_MANAGER.execution_slot(wait=False):
+            return execute_steps_via_pytest(
+                [step.model_dump() for step in body.steps],
+                body.module_code,
+                body.credentials.model_dump(),
+                body.test_data.model_dump() if body.test_data else None,
+            )
+    except JobCapacityError as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
