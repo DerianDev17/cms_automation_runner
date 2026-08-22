@@ -68,7 +68,7 @@ def test_execution_job_endpoint_queues_background_work(monkeypatch, tmp_path):
 
 
 def test_execution_job_completes_and_records_masked_result(monkeypatch, tmp_path):
-    fake_process = FakeProcess(stdout="secret\n1 passed in 0.01s")
+    fake_process = FakeProcess(stdout="qa-user secret\n1 passed in 0.01s")
     process_options: dict[str, object] = {}
     manager = ExecutionJobManager()
     monkeypatch.chdir(tmp_path)
@@ -91,9 +91,42 @@ def test_execution_job_completes_and_records_masked_result(monkeypatch, tmp_path
     assert job.state == "COMPLETED"
     assert job.result is not None
     assert job.result.status == "COMPLETO"
-    assert job.result.stdout == "***\n1 passed in 0.01s"
+    assert job.result.stdout == "*** ***\n1 passed in 0.01s"
     assert len(executions.HISTORY_STORE.list(limit=10)) == 1
     assert all(process_options[key] == value for key, value in process_group_options().items())
+
+
+def test_execution_response_is_bounded_and_full_evidence_is_redacted(monkeypatch, tmp_path):
+    card_number = "4111111111111111"
+    long_output = f"qa-user {card_number} " + ("x" * 20_000) + " 1 passed in 0.01s"
+    fake_process = FakeProcess(stdout=long_output)
+    manager = ExecutionJobManager()
+    monkeypatch.setattr(executions, "JOB_MANAGER", manager)
+    monkeypatch.setattr(executions.subprocess, "Popen", lambda *args, **kwargs: fake_process)
+    prepared = executions._prepare_or_422(
+        executions.RunModuleRequest(
+            module_code="CM83",
+            case_id="test_cm83_run",
+            credentials=executions.CredentialsRequest(
+                username="qa-user", password="qa-password", office="0001"
+            ),
+            test_cards=card_number,
+        )
+    )
+    manager.create(prepared.run_id, prepared.module_code, prepared.case_id)
+
+    executions._run_job(prepared)
+
+    job = manager.get(prepared.run_id)
+    evidence_output = (prepared.evidence_dir / "pytest_stdout.txt").read_text(
+        encoding="utf-8"
+    )
+    assert job is not None and job.result is not None
+    assert len(job.result.stdout) <= execution_runner.MAX_API_OUTPUT_CHARS
+    assert "salida truncada" in job.result.stdout
+    assert len(evidence_output) > execution_runner.MAX_API_OUTPUT_CHARS
+    assert "qa-user" not in evidence_output
+    assert card_number not in evidence_output
 
 
 def test_active_execution_job_terminates_process_when_cancelled():

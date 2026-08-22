@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
 from .process_control import process_group_options, terminate_process_tree
-from .execution_runner import mask_secret
+from .execution_runner import collect_sensitive_values, mask_sensitive_text
 
 
 STEP_EXECUTION_TIMEOUT_SECONDS = 300
@@ -60,6 +60,14 @@ def execute_steps_via_pytest(
         if test_data.get("clients"):
             env["TEST_CLIENTS"] = test_data["clients"]
 
+    sensitive_values = collect_sensitive_values(
+        credentials.get("username", ""),
+        credentials.get("password", ""),
+        (test_data or {}).get("cards", ""),
+        (test_data or {}).get("accounts", ""),
+        (test_data or {}).get("clients", ""),
+    )
+
     try:
         process = subprocess.Popen(
             [sys.executable, str(script_path)],
@@ -85,14 +93,14 @@ def execute_steps_via_pytest(
             if process.returncode != 0:
                 normalized["status"] = "AUTOMATION_ERROR"
                 normalized["stderr"] = _mask_output(
-                    stderr[-2000:], credentials.get("password", "")
+                    stderr[-2000:], sensitive_values
                 )
-            return _mask_sensitive_values(normalized, credentials.get("password", ""))
+            return _mask_sensitive_values(normalized, sensitive_values)
         except (json.JSONDecodeError, IndexError):
             return {
                 "status": "SCRIPT_ERROR",
-                "stdout": _mask_output(stdout[-2000:], credentials.get("password", "")),
-                "stderr": _mask_output(stderr[-2000:], credentials.get("password", "")),
+                "stdout": _mask_output(stdout[-2000:], sensitive_values),
+                "stderr": _mask_output(stderr[-2000:], sensitive_values),
                 "results": [],
             }
     finally:
@@ -167,22 +175,23 @@ def _is_bad_step(result: dict) -> bool:
     return status != "ok"
 
 
-def _mask_output(text: str, secret: str) -> str:
-    """Oculta el secreto tanto en texto plano como escapado dentro de JSON."""
-    masked = mask_secret(text, secret)
-    if secret:
-        escaped_secret = json.dumps(secret, ensure_ascii=False)[1:-1]
-        masked = mask_secret(masked, escaped_secret)
-    return masked
+def _mask_output(text: str, sensitive_values: tuple[str, ...]) -> str:
+    return mask_sensitive_text(text, sensitive_values)
 
 
-def _mask_sensitive_values(value: object, secret: str) -> object:
+def _mask_sensitive_values(
+    value: object,
+    sensitive_values: tuple[str, ...],
+) -> object:
     if isinstance(value, str):
-        return _mask_output(value, secret)
+        return _mask_output(value, sensitive_values)
     if isinstance(value, list):
-        return [_mask_sensitive_values(item, secret) for item in value]
+        return [_mask_sensitive_values(item, sensitive_values) for item in value]
     if isinstance(value, dict):
-        return {key: _mask_sensitive_values(item, secret) for key, item in value.items()}
+        return {
+            key: _mask_sensitive_values(item, sensitive_values)
+            for key, item in value.items()
+        }
     return value
 
 

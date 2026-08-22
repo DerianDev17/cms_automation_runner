@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -20,6 +22,8 @@ from .pytest_status import classify_pytest_status
 
 
 ProcessFactory = Callable[..., subprocess.Popen[str]]
+MAX_API_OUTPUT_CHARS = 12_000
+SENSITIVE_TOKEN_SPLIT = re.compile(r"[,;|:\r\n]+")
 
 
 class ExecutionValidationError(ValueError):
@@ -33,6 +37,43 @@ def mask_secret(text: str, secret: str) -> str:
     return (text or "").replace(secret, "***")
 
 
+def collect_sensitive_values(*raw_values: str) -> tuple[str, ...]:
+    """Normaliza secretos y datos de prueba que no deben aparecer en salidas."""
+    values: set[str] = set()
+    for raw_value in raw_values:
+        normalized = (raw_value or "").strip()
+        if not normalized:
+            continue
+        if len(normalized) <= 2_048:
+            values.add(normalized)
+        values.update(
+            token.strip()
+            for token in SENSITIVE_TOKEN_SPLIT.split(normalized)
+            if len(token.strip()) >= 4
+        )
+    return tuple(sorted(values, key=len, reverse=True))
+
+
+def mask_sensitive_text(text: str, sensitive_values: tuple[str, ...]) -> str:
+    masked = text or ""
+    for sensitive_value in sensitive_values:
+        masked = mask_secret(masked, sensitive_value)
+        escaped_value = json.dumps(sensitive_value, ensure_ascii=False)[1:-1]
+        if escaped_value != sensitive_value:
+            masked = mask_secret(masked, escaped_value)
+    return masked
+
+
+def truncate_api_output(text: str, limit: int = MAX_API_OUTPUT_CHARS) -> str:
+    if len(text) <= limit:
+        return text
+    marker = "\n... salida truncada; revisa la evidencia completa ...\n"
+    available = max(limit - len(marker), 0)
+    head_length = available // 2
+    tail_length = available - head_length
+    return f"{text[:head_length]}{marker}{text[-tail_length:]}"
+
+
 @dataclass(frozen=True)
 class PreparedExecution:
     run_id: str
@@ -42,6 +83,7 @@ class PreparedExecution:
     command: list[str]
     env: dict[str, str]
     password: str
+    sensitive_values: tuple[str, ...]
     timeout_seconds: int
 
 
@@ -111,6 +153,13 @@ def prepare_execution(
         command=command,
         env=build_env(req, run_id, module_code),
         password=req.credentials.password,
+        sensitive_values=collect_sensitive_values(
+            req.credentials.username,
+            req.credentials.password,
+            req.test_cards,
+            req.test_accounts,
+            req.test_clients,
+        ),
         timeout_seconds=timeout_seconds,
     )
 
@@ -125,8 +174,8 @@ def finish_execution(
     status_override: str | None = None,
 ) -> RunModuleResponse:
     prepared.evidence_dir.mkdir(parents=True, exist_ok=True)
-    safe_stdout = mask_secret(stdout, prepared.password)
-    safe_stderr = mask_secret(stderr, prepared.password)
+    safe_stdout = mask_sensitive_text(stdout, prepared.sensitive_values)
+    safe_stderr = mask_sensitive_text(stderr, prepared.sensitive_values)
     status = status_override or classify_pytest_status(
         returncode, safe_stdout, safe_stderr
     )
@@ -143,8 +192,8 @@ def finish_execution(
         module_code=prepared.module_code,
         status=status,
         returncode=returncode,
-        stdout=safe_stdout,
-        stderr=safe_stderr,
+        stdout=truncate_api_output(safe_stdout),
+        stderr=truncate_api_output(safe_stderr),
         evidence_path=str(prepared.evidence_dir),
         timestamp=datetime.now().isoformat(),
         case_id=prepared.case_id,

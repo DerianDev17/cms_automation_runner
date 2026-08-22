@@ -95,7 +95,7 @@ def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypa
                     "results": [{"step": 1, "status": "error", "error": password}],
                 }
             ),
-            stderr=f"login failed with {password}",
+            stderr=f"login failed for qa-user with {password}",
         )
 
     monkeypatch.setattr("cms_automation.runner_app.step_executor.tempfile.gettempdir", lambda: str(tmp_path))
@@ -114,6 +114,7 @@ def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypa
     assert captured["env"]["ADMIN_USER"] == "qa-user"
     assert all(captured[key] == value for key, value in process_group_options().items())
     assert password not in str(result)
+    assert "qa-user" not in str(result)
     assert "***" in str(result)
     assert not captured["path"].exists()
 

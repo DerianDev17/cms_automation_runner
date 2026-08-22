@@ -20,7 +20,7 @@ from ..execution_runner import (
     ExecutionValidationError,
     PreparedExecution,
     cancel_prepared_execution,
-    mask_secret,
+    mask_sensitive_text,
     new_run_id,
     prepare_execution,
     run_cancellable_execution,
@@ -88,7 +88,7 @@ def _run_job(prepared: PreparedExecution) -> None:
             logger.exception("Fallo inesperado en la ejecucion %s", prepared.run_id)
             JOB_MANAGER.fail(
                 prepared.run_id,
-                mask_secret(str(exc), prepared.password),
+                mask_sensitive_text(str(exc), prepared.sensitive_values),
             )
             return
         JOB_MANAGER.complete(prepared.run_id, result)
