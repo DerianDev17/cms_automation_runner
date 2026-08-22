@@ -13,7 +13,11 @@ interface PollExecutionJobOptions {
 }
 
 export function isExecutionJobActive(job: ExecutionJob | null): boolean {
-  return Boolean(job && !TERMINAL_STATES.has(job.state));
+  return Boolean(job && !isExecutionJobTerminal(job));
+}
+
+export function isExecutionJobTerminal(job: ExecutionJob): boolean {
+  return TERMINAL_STATES.has(job.state);
 }
 
 function waitForNextPoll(milliseconds: number, signal?: AbortSignal): Promise<void> {

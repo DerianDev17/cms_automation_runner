@@ -84,7 +84,6 @@ export const api = {
   },
   executions: {
     history: (limit = 20) => get<ExecutionResult[]>(`/api/executions/history?limit=${limit}`),
-    run: (data: ExecutionRequest) => post<ExecutionResult>('/api/executions/run', data),
     runBatch: (modules: ExecutionRequest[]) => post<BatchExecutionResponse>('/api/executions/run-batch', modules),
     start: (data: ExecutionRequest) => post<ExecutionJob>('/api/executions/jobs', data),
     job: (jobId: string) => get<ExecutionJob>(`/api/executions/jobs/${encodeURIComponent(jobId)}`),

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getErrorMessage } from '../services/api';
-import { isExecutionJobActive, pollExecutionJob } from '../services/executionJobs';
+import { isExecutionJobActive, isExecutionJobTerminal, pollExecutionJob } from '../services/executionJobs';
 import type { ExecutionJob, ExecutionRequest } from '../types';
-
-const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
 
 function storageKey(moduleCode: string): string {
   return `cms-runner:execution:${moduleCode}`;
@@ -29,7 +27,7 @@ export function useExecutionJob(moduleCode: string) {
       .then((savedJob) => {
         if (!isMounted) return;
         setJob(savedJob);
-        if (TERMINAL_STATES.has(savedJob.state)) {
+        if (isExecutionJobTerminal(savedJob)) {
           window.sessionStorage.removeItem(storageKey(moduleCode));
         }
       })
@@ -56,7 +54,7 @@ export function useExecutionJob(moduleCode: string) {
       onUpdate: (updatedJob) => {
         setJob(updatedJob);
         setError('');
-        if (TERMINAL_STATES.has(updatedJob.state)) {
+        if (isExecutionJobTerminal(updatedJob)) {
           window.sessionStorage.removeItem(storageKey(moduleCode));
         }
       },
