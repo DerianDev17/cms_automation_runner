@@ -84,7 +84,7 @@ def test_testdata_excel_is_processed_in_temporary_storage(monkeypatch, tmp_path)
     content = _workbook_bytes(
         [
             ["tarjeta", "cuenta", "cedula"],
-            ["1234567890123456", "123456", "1234567890123"],
+            ["1234567890123456", "123456", "1712345678"],
         ]
     )
     upload = UploadFile(filename="datos.xlsx", file=BytesIO(content))
@@ -94,6 +94,6 @@ def test_testdata_excel_is_processed_in_temporary_storage(monkeypatch, tmp_path)
     assert result["total_rows"] == 1
     assert result["cards"] == ["1234567890123456"]
     assert result["accounts"] == ["123456"]
-    assert result["clients"] == ["1234567890123"]
+    assert result["clients"] == ["1712345678"]
     assert upload.file.closed
     assert temporary_paths and all(not path.exists() for path in temporary_paths)

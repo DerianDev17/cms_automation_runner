@@ -92,7 +92,10 @@ def _parse_test_data_row(
         if header in ("card_number", "tarjeta", "numero_tarjeta", "nro_tarjeta"):
             if value.isdigit() and len(value) >= 14:
                 cards.add(value)
-        elif header in ("cuenta", "nro_cuenta", "numero_cuenta", "identificacion", "cedula"):
+        elif header in ("cuenta", "nro_cuenta", "numero_cuenta"):
             if value.isdigit():
-                (accounts if len(value) <= 12 else clients).add(value)
+                accounts.add(value)
+        elif header in ("cliente", "identificacion", "cedula"):
+            if value.isdigit():
+                clients.add(value)
     return row_data
