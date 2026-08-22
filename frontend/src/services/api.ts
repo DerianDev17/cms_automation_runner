@@ -15,6 +15,7 @@ import type {
   ModuleInfo,
   ParsedStep,
   ParseStepsResponse,
+  RunnerSessionResponse,
   StepExecutionResponse,
   TestDataInput,
   TestDataUploadResponse,
@@ -32,17 +33,26 @@ function apiErrorMessage(body: unknown, status: number): string {
   ) {
     return body.detail;
   }
-  return `API error: ${status}`;
+  return status === 401 ? 'Acceso no autorizado' : `API error: ${status}`;
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
-  const body: unknown = await response.json();
+  const responseText = await response.text();
+  let body: unknown = null;
+  if (responseText) {
+    try {
+      body = JSON.parse(responseText);
+    } catch {
+      if (!response.ok) throw new Error(`API error: ${response.status}`);
+      throw new Error('La API devolvió una respuesta no válida');
+    }
+  }
   if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
   return body as T;
 }
 
 async function get<T>(url: string): Promise<T> {
-  const response = await fetch(`${BASE}${url}`);
+  const response = await fetch(`${BASE}${url}`, { credentials: 'same-origin' });
   return parseResponse<T>(response);
 }
 
@@ -51,19 +61,20 @@ async function post<T>(url: string, body: unknown): Promise<T> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    credentials: 'same-origin',
   });
   return parseResponse<T>(response);
 }
 
 async function remove<T>(url: string): Promise<T> {
-  const response = await fetch(`${BASE}${url}`, { method: 'DELETE' });
+  const response = await fetch(`${BASE}${url}`, { method: 'DELETE', credentials: 'same-origin' });
   return parseResponse<T>(response);
 }
 
 async function uploadFile<T>(url: string, file: File, fieldName = 'file'): Promise<T> {
   const form = new FormData();
   form.append(fieldName, file);
-  const response = await fetch(`${BASE}${url}`, { method: 'POST', body: form });
+  const response = await fetch(`${BASE}${url}`, { method: 'POST', body: form, credentials: 'same-origin' });
   return parseResponse<T>(response);
 }
 
@@ -73,6 +84,10 @@ export function getErrorMessage(error: unknown): string {
 
 export const api = {
   health: () => get<HealthResponse>('/health'),
+  auth: {
+    createSession: (token: string) => post<RunnerSessionResponse>('/auth/session', { token }),
+    deleteSession: () => remove<RunnerSessionResponse>('/auth/session'),
+  },
   modules: {
     list: (category?: string) => get<ModuleInfo[]>(`/api/modules${category ? `?category=${encodeURIComponent(category)}` : ''}`),
     get: (code: string) => get<ModuleInfo>(`/api/modules/${encodeURIComponent(code)}`),

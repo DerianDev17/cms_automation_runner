@@ -9,12 +9,14 @@ const STATUS_COPY: Record<ApiConnectionState, string> = {
   checking: 'Verificando API',
   online: 'API conectada',
   offline: 'API sin conexion',
+  locked: 'Acceso requerido',
 };
 
 const STATUS_COLOR: Record<ApiConnectionState, string> = {
   checking: 'bg-[var(--color-warning)] animate-pulse',
   online: 'bg-[var(--color-accent)] shadow-[0_0_10px_rgba(48,224,164,0.55)]',
   offline: 'bg-[var(--color-danger)]',
+  locked: 'bg-[var(--color-warning)]',
 };
 
 export default function ApiStatus({ connection, onRetry }: ApiStatusProps) {

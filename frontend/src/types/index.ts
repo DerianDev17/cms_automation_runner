@@ -10,6 +10,14 @@ export interface ModuleInfo {
 export interface HealthResponse {
   status: string;
   version: string;
+  environment: string;
+  auth_required: boolean;
+  authenticated: boolean;
+}
+
+export interface RunnerSessionResponse {
+  authenticated: boolean;
+  auth_required?: boolean;
 }
 
 export interface FlowInfo {

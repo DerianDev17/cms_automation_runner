@@ -1,10 +1,20 @@
 import { Outlet } from 'react-router-dom';
 import { useApiHealth } from '../../hooks/useApiHealth';
+import RunnerAccessPage from '../auth/RunnerAccessPage';
 import ApiStatus from './ApiStatus';
 import Sidebar from './Sidebar';
 
 export default function Layout() {
   const apiHealth = useApiHealth();
+
+  if (apiHealth.connection === 'checking' || apiHealth.connection === 'locked') {
+    return (
+      <RunnerAccessPage
+        checking={apiHealth.connection === 'checking'}
+        onAuthenticated={apiHealth.refresh}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen">

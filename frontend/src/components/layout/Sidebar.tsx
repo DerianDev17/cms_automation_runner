@@ -65,7 +65,20 @@ export default function Sidebar({ apiHealth }: SidebarProps) {
       <div className="hidden border-t border-[var(--color-border)] p-4 lg:block">
         <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-primary)]/45 px-4 py-3">
           <ApiStatus connection={apiHealth.connection} onRetry={apiHealth.refresh} />
-          <p className="mt-2 text-[10px] leading-relaxed text-[var(--color-text-muted)]">Entorno local · ejecución controlada</p>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className="text-[10px] leading-relaxed text-[var(--color-text-muted)]">
+              {apiHealth.environment || 'Entorno local'} · ejecución controlada
+            </p>
+            {apiHealth.authRequired && (
+              <button
+                type="button"
+                onClick={() => void apiHealth.logout()}
+                className="font-mono text-[9px] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-danger)]"
+              >
+                SALIR
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </aside>
