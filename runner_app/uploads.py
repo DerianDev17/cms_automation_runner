@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Iterator
 from zipfile import BadZipFile, ZipFile, is_zipfile
 
 from fastapi import UploadFile
@@ -63,6 +66,23 @@ def validate_xlsx_archive(path: Path) -> None:
                 )
     except BadZipFile as error:
         raise UploadValidationError("El archivo no es un Excel .xlsx valido") from error
+
+
+@contextmanager
+def staged_xlsx_upload(upload: UploadFile, *, prefix: str) -> Iterator[Path]:
+    """Valida y expone temporalmente un XLSX, cerrando siempre el archivo recibido."""
+    if not upload.filename or not upload.filename.lower().endswith(".xlsx"):
+        upload.file.close()
+        raise UploadValidationError("Debe subir un archivo .xlsx")
+
+    try:
+        with TemporaryDirectory(prefix=prefix) as temporary_dir:
+            destination = Path(temporary_dir) / Path(upload.filename).name
+            copy_upload_to_path(upload, destination)
+            validate_xlsx_archive(destination)
+            yield destination
+    finally:
+        upload.file.close()
 
 
 def replace_file_atomically(source: Path, destination: Path) -> None:

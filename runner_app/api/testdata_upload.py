@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from ..uploads import UploadValidationError, copy_upload_to_path, validate_xlsx_archive
+from ..uploads import UploadValidationError, staged_xlsx_upload
 
 router = APIRouter(prefix="/testdata")
 logger = logging.getLogger(__name__)
@@ -18,17 +16,10 @@ MAX_SPREADSHEET_ROWS = 50_000
 @router.post("/parse")
 def parse_test_data(excel_file: UploadFile = File(...)):
     """Sube un Excel con datos de prueba y extrae tarjetas, cuentas, cedulas."""
-    if not excel_file.filename or not excel_file.filename.lower().endswith(".xlsx"):
-        excel_file.file.close()
-        raise HTTPException(status_code=400, detail="Debe subir un archivo .xlsx")
-
     try:
         from openpyxl import load_workbook
 
-        with TemporaryDirectory(prefix="cms-runner-testdata-") as temporary_dir:
-            destination = Path(temporary_dir) / Path(excel_file.filename).name
-            copy_upload_to_path(excel_file, destination)
-            validate_xlsx_archive(destination)
+        with staged_xlsx_upload(excel_file, prefix="cms-runner-testdata-") as destination:
             workbook = load_workbook(destination, read_only=True, data_only=True)
             try:
                 worksheet = workbook.active
@@ -72,8 +63,6 @@ def parse_test_data(excel_file: UploadFile = File(...)):
     except Exception as error:
         logger.exception("No se pudo procesar el Excel de datos de prueba")
         raise HTTPException(status_code=400, detail="No se pudo leer el Excel de datos de prueba") from error
-    finally:
-        excel_file.file.close()
 
 
 def _parse_test_data_row(

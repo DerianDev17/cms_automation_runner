@@ -5,7 +5,7 @@ from fastapi import BackgroundTasks, HTTPException, UploadFile
 
 from runner_app import __main__ as runner_main
 from runner_app.api import evidence, excel_upload, executions
-from runner_app import excel_loader, execution_catalog, execution_runner
+from runner_app import excel_loader, execution_catalog, execution_runner, uploads
 from runner_app.app import APP_VERSION, create_app
 from runner_app.execution_history import ExecutionHistoryItem, ExecutionHistoryStore
 
@@ -226,7 +226,7 @@ def test_excel_preview_uses_temporary_file_and_removes_it(monkeypatch):
 
     monkeypatch.setattr(excel_loader, "load_excel_cases", fake_load_excel_cases)
     monkeypatch.setattr(execution_catalog, "build_execution_plan", lambda cases: [])
-    monkeypatch.setattr(excel_upload, "validate_xlsx_archive", lambda path: None)
+    monkeypatch.setattr(uploads, "validate_xlsx_archive", lambda path: None)
     upload = UploadFile(filename="plan.xlsx", file=BytesIO(b"xlsx-content"))
 
     result = excel_upload.preview_excel(upload)

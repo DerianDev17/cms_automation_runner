@@ -6,6 +6,7 @@ import pytest
 from fastapi import HTTPException, UploadFile
 from openpyxl import Workbook
 
+from cms_automation.runner_app import uploads
 from cms_automation.runner_app.api import data, excel_upload, testdata_upload
 from cms_automation.runner_app.uploads import (
     UploadValidationError,
@@ -80,7 +81,7 @@ def test_testdata_excel_is_processed_in_temporary_storage(monkeypatch, tmp_path)
         temporary_paths.append(Path(temporary.name))
         return temporary
 
-    monkeypatch.setattr(testdata_upload, "TemporaryDirectory", isolated_temporary_directory)
+    monkeypatch.setattr(uploads, "TemporaryDirectory", isolated_temporary_directory)
     content = _workbook_bytes(
         [
             ["tarjeta", "cuenta", "cedula"],
