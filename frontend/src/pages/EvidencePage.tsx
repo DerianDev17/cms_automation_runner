@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
-import { api } from '../services/api';
+import { api, getErrorMessage } from '../services/api';
 import type { EvidenceFile } from '../types';
 import { formatRunId } from '../utils/text';
 
@@ -12,12 +12,39 @@ interface RunInfo {
   modules: Record<string, EvidenceFile[]>;
 }
 
+interface DocumentPreviewState {
+  path: string;
+  content: string;
+  error: string;
+}
+
+function fileSuffix(path: string): string {
+  return path.substring(path.lastIndexOf('.')).toLowerCase();
+}
+
+function isImage(suffix: string): boolean {
+  return ['.png', '.jpg', '.jpeg'].includes(suffix.toLowerCase());
+}
+
+function isVideo(suffix: string): boolean {
+  return ['.webm', '.mp4'].includes(suffix.toLowerCase());
+}
+
+function isDocument(suffix: string): boolean {
+  return ['.txt', '.html'].includes(suffix.toLowerCase());
+}
+
 export default function EvidencePage() {
   const [searchParams] = useSearchParams();
   const requestedRun = searchParams.get('run');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [expandedRun, setExpandedRun] = useState<string | null>(() => requestedRun);
   const [expandedModule, setExpandedModule] = useState<string | null>(null);
+  const [documentPreview, setDocumentPreview] = useState<DocumentPreviewState>({
+    path: '',
+    content: '',
+    error: '',
+  });
   const loadRuns = useCallback(async (): Promise<RunInfo[]> => {
     const runList = await api.evidence.runs();
     const enriched = await Promise.all(
@@ -40,9 +67,40 @@ export default function EvidencePage() {
   const { data, error, loading, reload } = useAsyncResource(loadRuns);
   const runs = data ?? [];
 
-  const isImage = (suffix: string) => ['.png', '.jpg', '.jpeg'].includes(suffix);
-  const isVideo = (suffix: string) => ['.webm', '.mp4'].includes(suffix);
-  const isText = (suffix: string) => ['.txt', '.html'].includes(suffix);
+  const selectedSuffix = selectedFile
+    ? fileSuffix(selectedFile)
+    : '';
+  const hasSelectedDocument = Boolean(selectedFile && isDocument(selectedSuffix));
+  const documentPreviewLoading = hasSelectedDocument && documentPreview.path !== selectedFile;
+  const documentPreviewError = documentPreview.path === selectedFile ? documentPreview.error : '';
+  const documentPreviewContent = documentPreview.path === selectedFile ? documentPreview.content : '';
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedFile || !isDocument(selectedSuffix)) {
+      return () => {
+        active = false;
+      };
+    }
+
+    api.evidence.content(selectedFile)
+      .then((content) => {
+        if (active) setDocumentPreview({ path: selectedFile, content, error: '' });
+      })
+      .catch((previewError: unknown) => {
+        if (active) {
+          setDocumentPreview({
+            path: selectedFile,
+            content: '',
+            error: getErrorMessage(previewError),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedFile, selectedSuffix]);
 
   const totalFiles = runs.reduce((sum, r) => sum + r.files.length, 0);
   const totalModules = runs.reduce((sum, r) => sum + Object.keys(r.modules).length, 0);
@@ -142,16 +200,33 @@ export default function EvidencePage() {
                     ✕ CERRAR
                   </button>
                 </div>
-                {isImage(selectedFile.substring(selectedFile.lastIndexOf('.'))) && (
+                {isImage(selectedSuffix) && (
                   <img src={api.evidence.fileUrl(selectedFile)} alt="evidence" className="max-w-full rounded border border-[var(--color-border)]" />
                 )}
-                {isVideo(selectedFile.substring(selectedFile.lastIndexOf('.'))) && (
+                {isVideo(selectedSuffix) && (
                   <video controls className="max-w-full rounded border border-[var(--color-border)]">
                     <source src={api.evidence.fileUrl(selectedFile)} />
                   </video>
                 )}
-                {isText(selectedFile.substring(selectedFile.lastIndexOf('.'))) && (
-                  <iframe title={`Evidencia ${selectedFile}`} src={api.evidence.fileUrl(selectedFile)} className="w-full h-[70vh] rounded border border-[var(--color-border)] bg-white" />
+                {isDocument(selectedSuffix) && documentPreviewLoading && (
+                  <LoadingState label="Cargando documento..." />
+                )}
+                {isDocument(selectedSuffix) && documentPreviewError && (
+                  <PageState title="No se pudo abrir el documento" detail={documentPreviewError} tone="danger" />
+                )}
+                {selectedSuffix === '.html' && !documentPreviewLoading && !documentPreviewError && (
+                  <iframe
+                    title={`Evidencia ${selectedFile}`}
+                    sandbox=""
+                    referrerPolicy="no-referrer"
+                    srcDoc={documentPreviewContent}
+                    className="h-[70vh] w-full rounded border border-[var(--color-border)] bg-white"
+                  />
+                )}
+                {selectedSuffix === '.txt' && !documentPreviewLoading && !documentPreviewError && (
+                  <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded border border-[var(--color-border)] bg-[#090d12] p-4 font-mono text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                    {documentPreviewContent || 'El archivo está vacío.'}
+                  </pre>
                 )}
               </div>
             ) : (

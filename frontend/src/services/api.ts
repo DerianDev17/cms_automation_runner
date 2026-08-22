@@ -56,6 +56,21 @@ async function get<T>(url: string): Promise<T> {
   return parseResponse<T>(response);
 }
 
+async function getText(url: string): Promise<string> {
+  const response = await fetch(`${BASE}${url}`, { credentials: 'same-origin' });
+  const responseText = await response.text();
+  if (!response.ok) {
+    let body: unknown = null;
+    try {
+      body = JSON.parse(responseText);
+    } catch {
+      // El mensaje generico conserva el codigo HTTP si la respuesta no es JSON.
+    }
+    throw new Error(apiErrorMessage(body, response.status));
+  }
+  return responseText;
+}
+
 async function post<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(`${BASE}${url}`, {
     method: 'POST',
@@ -108,6 +123,7 @@ export const api = {
     runs: () => get<EvidenceRun[]>('/api/evidence/runs'),
     list: (runId: string) => get<EvidenceList>(`/api/evidence/${encodeURIComponent(runId)}`),
     fileUrl: (path: string) => `${BASE}/api/evidence/file/${path.split('/').map(encodeURIComponent).join('/')}`,
+    content: (path: string) => getText(`/api/evidence/file/${path.split('/').map(encodeURIComponent).join('/')}`),
   },
   validations: {
     list: () => get<ValidationInfo[]>('/api/validations'),
