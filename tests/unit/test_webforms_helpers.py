@@ -1,9 +1,12 @@
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import TimeoutError as PWTimeout
 
+from cms_automation.pages import base_webforms_page
 from cms_automation.pages.base_webforms_page import BaseWebFormsPage
 from cms_automation.utils.selectors import CommonSelectors
+from cms_automation.utils.test_data import DataUnavailable
 
 
 class _FakeLocator:
@@ -160,6 +163,30 @@ def test_get_module_frame_waits_for_iframe_and_ready_selector():
     assert frame is page.frame
     assert ("page_wait_for_selector", "iframe[name='iframe_WS02']", 30_000) in page.calls
     assert ("frame_wait_for_selector", "#ctl00_maincontent_BtnConsultar", 30_000) in page.calls
+
+
+def test_load_card_from_runtime_returns_first_available_card(monkeypatch, tmp_path):
+    runtime_csv = tmp_path / "cards.csv"
+    runtime_csv.write_text(
+        "card_number\n\n1234567890123456\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        base_webforms_page,
+        "get_runtime_cards_csv",
+        lambda: str(runtime_csv),
+    )
+
+    card = BaseWebFormsPage(_FakePage()).load_card_from_runtime()
+
+    assert card == "1234567890123456"
+
+
+def test_load_card_from_runtime_rejects_missing_runtime_data(monkeypatch):
+    monkeypatch.setattr(base_webforms_page, "get_runtime_cards_csv", lambda: None)
+
+    with pytest.raises(DataUnavailable, match="TEST_CARDS no definido"):
+        BaseWebFormsPage(_FakePage()).load_card_from_runtime()
 
 
 def test_click_submit_uses_webforms_submit_selector_by_value():

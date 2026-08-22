@@ -4,13 +4,18 @@ Utilidades base para modulos ASP.NET WebForms embebidos en iframes.
 
 from __future__ import annotations
 
+import csv
 from datetime import datetime
 from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PWTimeout
 
 from cms_automation.utils.selectors import CommonSelectors, get_iframe_selector
-from cms_automation.utils.test_data import discover_select_options
+from cms_automation.utils.test_data import (
+    DataUnavailable,
+    discover_select_options,
+    get_runtime_cards_csv,
+)
 
 
 class AppErrorDetected(Exception):
@@ -22,6 +27,25 @@ class BaseWebFormsPage:
 
     def __init__(self, page: Page) -> None:
         self.page = page
+
+    def load_card_from_runtime(self) -> str:
+        """Carga la primera tarjeta disponible en los datos runtime."""
+        runtime_csv = get_runtime_cards_csv()
+        if not runtime_csv:
+            raise DataUnavailable(
+                "No se encontraron tarjetas de prueba (TEST_CARDS no definido)"
+            )
+
+        with Path(runtime_csv).open(newline="", encoding="utf-8") as csv_file:
+            reader = csv.DictReader(csv_file)
+            for row in reader:
+                card = (row.get("card_number") or "").strip()
+                if card:
+                    return card
+
+        raise DataUnavailable(
+            "El CSV runtime de tarjetas no contiene datos válidos"
+        )
 
     def get_module_frame(
         self,

@@ -9,9 +9,8 @@ from __future__ import annotations
 from playwright.sync_api import Page
 
 from pages.base_webforms_page import BaseWebFormsPage
-from utils.exceptions import ElementNotFoundError, ReportGenerationError
-from utils.selectors import CommonSelectors
-from utils.test_data import DataUnavailable, get_runtime_cards_csv
+from utils.exceptions import ElementNotFoundError
+from utils.test_data import DataUnavailable
 
 
 class CM13ActivacionPage(BaseWebFormsPage):
@@ -70,28 +69,6 @@ class CM13ActivacionPage(BaseWebFormsPage):
     def capture_evidencia(self, label: str) -> str:
         return self.capture_evidence("CM13", label)
 
-    def load_card_from_runtime(self) -> str:
-        """Carga el número de tarjeta desde los datos runtime (TEST_CARDS).
-
-        Returns:
-            str: Número de la primera tarjeta disponible.
-
-        Raises:
-            DataUnavailable: Si no hay tarjetas configuradas en runtime.
-        """
-        runtime_csv = get_runtime_cards_csv()
-        if not runtime_csv:
-            raise DataUnavailable("No se encontraron tarjetas de prueba (TEST_CARDS no definido)")
-
-        import csv
-        with open(runtime_csv, newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                card = (row.get("card_number") or "").strip()
-                if card:
-                    return card
-
-        raise DataUnavailable("El CSV runtime de tarjetas no contiene datos válidos")
 
     def run_single(self, numero_tarjeta: str | None = None) -> dict:
         """Ejecuta el flujo completo de activación para una tarjeta.
