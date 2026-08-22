@@ -5,12 +5,14 @@ Tambien soporta datos runtime via variables de entorno (TEST_CARDS, TEST_ACCOUNT
 
 from __future__ import annotations
 
+import atexit
 import csv
 import os
 import tempfile
 from enum import Enum
 from pathlib import Path
 from typing import Iterable
+from uuid import uuid4
 
 
 class CaseStatus(str, Enum):
@@ -25,6 +27,16 @@ class DataUnavailable(Exception):
 
 
 DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "tests" / "data"
+_RUNTIME_CSV_FILES: set[Path] = set()
+
+
+def cleanup_runtime_csv_files() -> None:
+    """Elimina datos runtime temporales creados por este proceso."""
+    while _RUNTIME_CSV_FILES:
+        _RUNTIME_CSV_FILES.pop().unlink(missing_ok=True)
+
+
+atexit.register(cleanup_runtime_csv_files)
 
 
 def _normalize_module_name(module_name: str) -> str:
@@ -143,12 +155,20 @@ def _create_runtime_csv(env_var: str, headers: list[str], transform_row) -> str 
     items = [item.strip() for item in raw.split(",") if item.strip()]
     if not items:
         return None
-    csv_path = Path(tempfile.gettempdir()) / f"cms_{env_var.lower()}.csv"
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(headers)
-        for item in items:
-            writer.writerow(transform_row(item))
+    csv_path = (
+        Path(tempfile.gettempdir())
+        / f"cms_{env_var.lower()}_{os.getpid()}_{uuid4().hex}.csv"
+    )
+    try:
+        with csv_path.open("x", newline="", encoding="utf-8") as csv_file:
+            writer = csv.writer(csv_file)
+            writer.writerow(headers)
+            for item in items:
+                writer.writerow(transform_row(item))
+    except Exception:
+        csv_path.unlink(missing_ok=True)
+        raise
+    _RUNTIME_CSV_FILES.add(csv_path)
     return str(csv_path)
 
 
