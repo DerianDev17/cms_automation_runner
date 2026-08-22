@@ -28,3 +28,7 @@ JOB_STATE_PATH = _configured_path(
     "CMS_RUNNER_JOB_STATE_FILE",
     PROJECT_ROOT / "runtime" / "execution_jobs.json",
 )
+AUTOMATION_MEMORY_PATH = _configured_path(
+    "CMS_RUNNER_LEARNING_FILE",
+    PROJECT_ROOT / "runtime" / "automation_memory.json",
+)

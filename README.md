@@ -160,6 +160,15 @@ la aprobación requerida por el equipo y configura estos secretos:
 `CMS_BASE_URL`, `ADMIN_USER`, `ADMIN_PASS` y `ADMIN_OFFICE`. El resultado, las
 capturas y los vídeos se conservan como un artefacto durante 14 días.
 
+### Asistente de automatización
+
+El asistente convierte instrucciones manuales en un plan estructurado con nivel
+de confianza. Los selectores conocidos salen del catálogo; los ambiguos quedan
+bloqueados para revisión. Una corrección solo se reutiliza después de aprobarla
+y puede rechazarse para desactivarla. La memoria se guarda en
+`runtime/automation_memory.json` y puede cambiarse con
+`CMS_RUNNER_LEARNING_FILE`; no contiene credenciales ni datos de prueba.
+
 - **Ejecutar toda la suite end-to-end**:
 
   ```bash
