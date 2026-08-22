@@ -33,30 +33,32 @@ def load_excel_cases(path: str | Path, sheet_name: str = "CMS") -> list[ExcelCas
         raise FileNotFoundError(f"No existe el archivo Excel: {workbook_path}")
 
     workbook = load_workbook(workbook_path, read_only=True, data_only=True)
-    if sheet_name not in workbook.sheetnames:
-        raise ValueError(f"El Excel no contiene la hoja requerida: {sheet_name}")
+    try:
+        if sheet_name not in workbook.sheetnames:
+            raise ValueError(f"El Excel no contiene la hoja requerida: {sheet_name}")
 
-    worksheet = workbook[sheet_name]
-    cases: list[ExcelCase] = []
-    for row_number, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
-        identifier = _cell(row, 1)
-        if not identifier.startswith(CASE_PREFIX):
-            continue
+        worksheet = workbook[sheet_name]
+        cases: list[ExcelCase] = []
+        for row_number, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
+            identifier = _cell(row, 1)
+            if not identifier.startswith(CASE_PREFIX):
+                continue
 
-        name = _cell(row, 5)
-        cases.append(
-            ExcelCase(
-                identifier=identifier,
-                module=detect_module(name),
-                name=name,
-                description=_cell(row, 6),
-                expected_result=_cell(row, 7),
-                source_status=_cell(row, 10),
-                row_number=row_number,
+            name = _cell(row, 5)
+            cases.append(
+                ExcelCase(
+                    identifier=identifier,
+                    module=detect_module(name),
+                    name=name,
+                    description=_cell(row, 6),
+                    expected_result=_cell(row, 7),
+                    source_status=_cell(row, 10),
+                    row_number=row_number,
+                )
             )
-        )
+    finally:
+        workbook.close()
 
     if not cases:
         raise ValueError("No se encontraron casos CP-ENTIDAD-CMS-* en la hoja CMS")
     return cases
-

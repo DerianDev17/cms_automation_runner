@@ -183,6 +183,7 @@ def test_excel_preview_uses_temporary_file_and_removes_it(monkeypatch):
 
     monkeypatch.setattr(excel_loader, "load_excel_cases", fake_load_excel_cases)
     monkeypatch.setattr(execution_catalog, "build_execution_plan", lambda cases: [])
+    monkeypatch.setattr(excel_upload, "validate_xlsx_archive", lambda path: None)
     upload = UploadFile(filename="plan.xlsx", file=BytesIO(b"xlsx-content"))
 
     result = excel_upload.preview_excel(upload)
