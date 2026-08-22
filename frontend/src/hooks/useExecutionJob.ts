@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, getErrorMessage } from '../services/api';
+import { isExecutionJobActive, pollExecutionJob } from '../services/executionJobs';
 import type { ExecutionJob, ExecutionRequest } from '../types';
 
 const TERMINAL_STATES = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
-const POLL_INTERVAL_MS = 900;
 
 function storageKey(moduleCode: string): string {
   return `cms-runner:execution:${moduleCode}`;
-}
-
-function isActiveJob(job: ExecutionJob | null): boolean {
-  return Boolean(job && !TERMINAL_STATES.has(job.state));
 }
 
 export function useExecutionJob(moduleCode: string) {
@@ -50,34 +46,27 @@ export function useExecutionJob(moduleCode: string) {
   }, [moduleCode]);
 
   useEffect(() => {
-    if (!isActiveJob(job)) return;
+    if (!job || !isExecutionJobActive(job)) return;
 
-    let isMounted = true;
-    let timeoutId: number;
-    const jobId = job?.job_id;
-
-    const poll = async () => {
-      if (!jobId) return;
-      try {
-        const updatedJob = await api.executions.job(jobId);
-        if (!isMounted) return;
+    const abortController = new AbortController();
+    void pollExecutionJob(job.job_id, {
+      initialJob: job,
+      signal: abortController.signal,
+      retryErrors: true,
+      onUpdate: (updatedJob) => {
         setJob(updatedJob);
         setError('');
         if (TERMINAL_STATES.has(updatedJob.state)) {
           window.sessionStorage.removeItem(storageKey(moduleCode));
         }
-      } catch (pollError: unknown) {
-        if (!isMounted) return;
+      },
+      onError: (pollError) => {
         setError(`No se pudo actualizar la ejecución: ${getErrorMessage(pollError)}`);
-        timeoutId = window.setTimeout(poll, POLL_INTERVAL_MS);
-      }
-    };
-
-    timeoutId = window.setTimeout(poll, POLL_INTERVAL_MS);
+      },
+    });
 
     return () => {
-      isMounted = false;
-      window.clearTimeout(timeoutId);
+      abortController.abort();
     };
   }, [job, moduleCode]);
 
@@ -90,14 +79,14 @@ export function useExecutionJob(moduleCode: string) {
   }, [moduleCode]);
 
   const cancel = useCallback(async () => {
-    if (!job || !isActiveJob(job)) return null;
+    if (!job || !isExecutionJobActive(job)) return null;
     setError('');
     const updatedJob = await api.executions.cancel(job.job_id);
     setJob(updatedJob);
     return updatedJob;
   }, [job]);
 
-  const isActive = useMemo(() => isActiveJob(job), [job]);
+  const isActive = useMemo(() => isExecutionJobActive(job), [job]);
 
   return {
     job,

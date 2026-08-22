@@ -4,6 +4,7 @@ import { CredentialsForm } from '../components/execution/CredentialsForm';
 import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { api, getErrorMessage } from '../services/api';
+import { pollExecutionJob } from '../services/executionJobs';
 import type { Credentials, FlowInfo, ParsedStep } from '../types';
 
 interface StepState {
@@ -48,6 +49,7 @@ function FlowsContent({ flowId }: { flowId?: string }) {
   const [stepDescription, setStepDescription] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stopRequestedRef = useRef(false);
+  const activeJobIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -161,14 +163,30 @@ function FlowsContent({ flowId }: { flowId?: string }) {
     setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code} - ${step.name}`]);
 
     try {
-      const result = await api.executions.run({
+      const createdJob = await api.executions.start({
         module_code: step.code,
         credentials,
         test_cards: testCards,
         test_accounts: testAccounts,
         test_clients: testClients,
       });
-      const outcome: StepState['status'] = result.status === 'COMPLETO' ? 'done' : result.status === 'SKIPPED' ? 'skipped' : 'error';
+      activeJobIdRef.current = createdJob.job_id;
+      if (stopRequestedRef.current) {
+        await api.executions.cancel(createdJob.job_id);
+      }
+      const completedJob = await pollExecutionJob(createdJob.job_id, {
+        initialJob: createdJob,
+        retryErrors: false,
+      });
+      const result = completedJob?.result;
+      if (!result) {
+        throw new Error(completedJob?.error || 'La ejecución terminó sin resultado');
+      }
+      const outcome: StepState['status'] = result.status === 'COMPLETO'
+        ? 'done'
+        : result.status === 'SKIPPED' || result.status === 'CANCELLED'
+          ? 'skipped'
+          : 'error';
       setLog((prev) => [...prev, `[${new Date().toLocaleTimeString()}] [R${repeatIndex + 1}] ${step.code}: ${result.status}`]);
       setSteps((prev) =>
         prev.map((s, i) =>
@@ -187,6 +205,8 @@ function FlowsContent({ flowId }: { flowId?: string }) {
       );
       registerOutcome('error');
       return 'error';
+    } finally {
+      activeJobIdRef.current = null;
     }
   };
 
@@ -204,10 +224,17 @@ function FlowsContent({ flowId }: { flowId?: string }) {
     }
   };
 
-  const requestStop = () => {
+  const requestStop = async () => {
     stopRequestedRef.current = true;
     setStopRequested(true);
-    setLog((current) => [...current, '[INFO] Detención solicitada; finalizará el paso actual.']);
+    setLog((current) => [...current, '[INFO] Detención solicitada; cancelando el paso activo.']);
+    const activeJobId = activeJobIdRef.current;
+    if (!activeJobId) return;
+    try {
+      await api.executions.cancel(activeJobId);
+    } catch (error: unknown) {
+      setLog((current) => [...current, `[ERROR] No se pudo cancelar: ${getErrorMessage(error)}`]);
+    }
   };
 
   const executeAll = async () => {
@@ -233,9 +260,10 @@ function FlowsContent({ flowId }: { flowId?: string }) {
           }
         }
       }
+      const wasStopped = stopRequestedRef.current;
       setLog((prev) => [
         ...prev,
-        stopRequestedRef.current
+        wasStopped
           ? '=== Ejecución detenida por el usuario ==='
           : `=== Ejecución completada: ${repeatCount} repeticiones ===`,
       ]);
@@ -350,7 +378,7 @@ function FlowsContent({ flowId }: { flowId?: string }) {
                 : 'bg-[var(--color-accent)] text-[var(--color-bg-primary)] hover:bg-[var(--color-accent-dim)] hover:shadow-[0_0_20px_rgba(0,229,160,0.2)]'
             }`}
           >
-            {stopRequested ? 'DETENIENDO...' : isRunning ? 'DETENER DESPUÉS DEL PASO' : 'EJECUTAR TODO'}
+            {stopRequested ? 'DETENIENDO...' : isRunning ? 'DETENER AHORA' : 'EJECUTAR TODO'}
           </button>
         </div>
       </header>
