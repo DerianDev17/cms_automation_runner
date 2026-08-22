@@ -30,7 +30,9 @@ Thumbs.db
 
 # Entornos virtuales
 venv/
-.env/
+.env
+.env.*
+!.env.example
 ENV/
 .venv/
 
