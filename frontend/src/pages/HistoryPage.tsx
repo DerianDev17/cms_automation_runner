@@ -7,18 +7,24 @@ import { api } from '../services/api';
 import type { ExecutionResult } from '../types';
 import { formatRunId, humanizeLabel } from '../utils/text';
 
-type StatusFilter = 'ALL' | 'COMPLETO' | 'ERROR' | 'SKIPPED';
+type StatusFilter = 'ALL' | 'COMPLETO' | 'FAILED' | 'SKIPPED';
 
 const statusFilters: { value: StatusFilter; label: string }[] = [
   { value: 'ALL', label: 'Todos' },
   { value: 'COMPLETO', label: 'Completos' },
-  { value: 'ERROR', label: 'Errores' },
-  { value: 'SKIPPED', label: 'Omitidos' },
+  { value: 'FAILED', label: 'Fallidos' },
+  { value: 'SKIPPED', label: 'Omitidos/cancelados' },
 ];
+
+function statusGroup(status: string): Exclude<StatusFilter, 'ALL'> {
+  if (status === 'COMPLETO') return 'COMPLETO';
+  if (status === 'SKIPPED' || status === 'CANCELLED') return 'SKIPPED';
+  return 'FAILED';
+}
 
 function statusClass(status: string): string {
   if (status === 'COMPLETO') return 'border-[var(--color-accent)]/20 bg-[var(--color-accent)]/8 text-[var(--color-accent)]';
-  if (status === 'SKIPPED') return 'border-[var(--color-warning)]/20 bg-[var(--color-warning)]/8 text-[var(--color-warning)]';
+  if (status === 'SKIPPED' || status === 'CANCELLED') return 'border-[var(--color-warning)]/20 bg-[var(--color-warning)]/8 text-[var(--color-warning)]';
   return 'border-[var(--color-danger)]/20 bg-[var(--color-danger)]/8 text-[var(--color-danger)]';
 }
 
@@ -42,7 +48,7 @@ export default function HistoryPage() {
   const filteredHistory = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('es');
     return history.filter((item) => {
-      const matchesStatus = status === 'ALL' || item.status === status;
+      const matchesStatus = status === 'ALL' || statusGroup(item.status) === status;
       const matchesQuery = !normalizedQuery
         || `${item.module_code} ${item.run_id} ${item.case_id ?? ''}`.toLocaleLowerCase('es').includes(normalizedQuery);
       return matchesStatus && matchesQuery;
@@ -50,7 +56,7 @@ export default function HistoryPage() {
   }, [history, query, status]);
 
   const successful = history.filter((item) => item.status === 'COMPLETO').length;
-  const failed = history.filter((item) => item.status === 'ERROR').length;
+  const failed = history.filter((item) => statusGroup(item.status) === 'FAILED').length;
 
   if (loading) return <LoadingState label="Cargando historial..." />;
 
