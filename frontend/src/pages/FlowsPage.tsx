@@ -23,6 +23,13 @@ interface RunTotals {
 }
 
 const EMPTY_RUN_TOTALS: RunTotals = { completed: 0, failed: 0, skipped: 0 };
+const MAX_FLOW_REPETITIONS = 99;
+
+function normalizeRepeatCount(value: string): number {
+  const parsedValue = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsedValue)) return 1;
+  return Math.min(MAX_FLOW_REPETITIONS, Math.max(1, parsedValue));
+}
 
 function FlowsContent({ flowId }: { flowId?: string }) {
   const navigate = useNavigate();
@@ -357,9 +364,9 @@ function FlowsContent({ flowId }: { flowId?: string }) {
             <input
               type="number"
               min={1}
-              max={99}
+              max={MAX_FLOW_REPETITIONS}
               value={repeatCount}
-              onChange={(e) => setRepeatCount(Math.max(1, parseInt(e.target.value) || 1))}
+              onChange={(e) => setRepeatCount(normalizeRepeatCount(e.target.value))}
               disabled={isRunning}
               className="w-14 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded px-2 py-1.5 text-xs text-[var(--color-text-primary)] font-mono text-center"
             />
