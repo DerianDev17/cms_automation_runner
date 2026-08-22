@@ -123,7 +123,11 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
     request = executions.RunModuleRequest(
         module_code="cm83",
         case_id="test_cm83_run",
-        credentials=executions.CredentialsRequest(password="secret"),
+        credentials=executions.CredentialsRequest(
+            username="qa-user",
+            password="secret",
+            office="0001",
+        ),
     )
 
     prepared = executions._prepare_or_422(request)
@@ -143,7 +147,9 @@ def test_execution_uses_server_catalog_instead_of_client_path(monkeypatch, tmp_p
 def test_execution_rejects_unknown_module():
     request = executions.RunModuleRequest(
         module_code="unknown",
-        credentials=executions.CredentialsRequest(),
+        credentials=executions.CredentialsRequest(
+            username="qa-user", password="qa-password", office="0001"
+        ),
     )
 
     with pytest.raises(HTTPException) as exc_info:
@@ -162,7 +168,9 @@ def test_execution_rejects_case_from_another_module():
     request = executions.RunModuleRequest(
         module_code="CM83",
         case_id="test_cm14_trazabilidad_tarjetas",
-        credentials=executions.CredentialsRequest(),
+        credentials=executions.CredentialsRequest(
+            username="qa-user", password="qa-password", office="0001"
+        ),
     )
 
     with pytest.raises(HTTPException) as exc_info:

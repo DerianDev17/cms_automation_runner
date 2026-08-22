@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CredentialsForm } from '../components/execution/CredentialsForm';
-import { DEFAULT_CREDENTIALS, EXECUTION_INPUT_CLASS } from '../components/execution/executionForm';
+import { DEFAULT_CREDENTIALS, EXECUTION_INPUT_CLASS, executionCredentialsError } from '../components/execution/executionForm';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { useAsyncResource } from '../hooks/useAsyncResource';
 import { useExecutionJob } from '../hooks/useExecutionJob';
@@ -75,6 +75,11 @@ function ModuleRunner({ moduleCode }: { moduleCode: string }) {
 
   const executeCases = async () => {
     if (!module || cases.length === 0) return;
+    const credentialError = executionCredentialsError(credentials);
+    if (credentialError) {
+      setExecutionError(credentialError);
+      return;
+    }
 
     setStarting(true);
     setExecutionError('');

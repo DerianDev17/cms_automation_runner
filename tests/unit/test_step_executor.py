@@ -160,8 +160,19 @@ def test_step_request_rejects_unsafe_wait_and_base_url():
         ExecuteStepsRequest(
             steps=[{"action": "wait", "value": "999999"}],
             module_code="CM35",
-            credentials=CredentialsRequest(),
+            credentials=CredentialsRequest(
+                username="qa-user", password="qa-password", office="0001"
+            ),
         )
 
     with pytest.raises(ValidationError):
         CredentialsRequest(base_url="file:///sensitive/path")
+
+
+def test_execution_requests_require_explicit_credentials():
+    with pytest.raises(ValidationError, match="Credenciales obligatorias"):
+        ExecuteStepsRequest(
+            steps=[{"action": "click", "selector": "#btn"}],
+            module_code="CM35",
+            credentials=CredentialsRequest(),
+        )

@@ -46,7 +46,11 @@ def _request(password: str = "") -> executions.RunModuleRequest:
     return executions.RunModuleRequest(
         module_code="CM83",
         case_id="test_cm83_run",
-        credentials=executions.CredentialsRequest(password=password),
+        credentials=executions.CredentialsRequest(
+            username="qa-user",
+            password=password or "qa-password",
+            office="0001",
+        ),
     )
 
 

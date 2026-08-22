@@ -33,6 +33,19 @@ function apiErrorMessage(body: unknown, status: number): string {
   ) {
     return body.detail;
   }
+  if (
+    typeof body === 'object' &&
+    body !== null &&
+    'detail' in body &&
+    Array.isArray(body.detail)
+  ) {
+    const firstMessage = body.detail.find((item) => (
+      typeof item === 'object' && item !== null && 'msg' in item && typeof item.msg === 'string'
+    ));
+    if (firstMessage && typeof firstMessage === 'object' && 'msg' in firstMessage) {
+      return String(firstMessage.msg).replace(/^Value error,\s*/i, '');
+    }
+  }
   return status === 401 ? 'Acceso no autorizado' : `API error: ${status}`;
 }
 

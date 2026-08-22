@@ -28,7 +28,9 @@ def test_execute_steps_respects_shared_execution_capacity(monkeypatch):
     request = ExecuteStepsRequest(
         steps=[{"action": "click", "selector": "#btn"}],
         module_code="CM35",
-        credentials=CredentialsRequest(),
+        credentials=CredentialsRequest(
+            username="qa-user", password="qa-password", office="0001"
+        ),
     )
 
     with manager.execution_slot():

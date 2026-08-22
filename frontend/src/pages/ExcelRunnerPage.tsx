@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CredentialsForm } from '../components/execution/CredentialsForm';
-import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
+import { DEFAULT_CREDENTIALS, executionCredentialsError } from '../components/execution/executionForm';
 import { Icon } from '../components/ui/Icon';
 import { api, getErrorMessage } from '../services/api';
 import { pollExecutionJob } from '../services/executionJobs';
@@ -126,6 +126,11 @@ export default function ExcelRunnerPage() {
   };
 
   const runSelected = async () => {
+    const credentialError = executionCredentialsError(credentials);
+    if (credentialError) {
+      setStatusMessage(`Error: ${credentialError}`);
+      return;
+    }
     const modules = automationPlan
       .filter((item) => selectedModules.has(item.moduleCode))
       .map((item) => ({ module_code: item.moduleCode, credentials }));

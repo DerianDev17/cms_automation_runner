@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CredentialsForm } from '../components/execution/CredentialsForm';
-import { DEFAULT_CREDENTIALS } from '../components/execution/executionForm';
+import { DEFAULT_CREDENTIALS, executionCredentialsError } from '../components/execution/executionForm';
 import { LoadingState, PageState } from '../components/ui/PageState';
 import { api, getErrorMessage } from '../services/api';
 import { pollExecutionJob } from '../services/executionJobs';
@@ -130,6 +130,11 @@ function FlowsContent({ flowId }: { flowId?: string }) {
 
   const handleExecuteParsedSteps = async () => {
     if (!parsedSteps.length || !selectedFlow) return;
+    const credentialError = executionCredentialsError(credentials);
+    if (credentialError) {
+      setLog((prev) => [...prev, `[ERROR] ${credentialError}`]);
+      return;
+    }
     setIsRunning(true);
     const firstModule = selectedFlow.steps[0]?.code || '';
     setLog((prev) => [...prev, `[INFO] Ejecutando ${parsedSteps.length} pasos parseados para ${firstModule}...`]);
@@ -220,6 +225,11 @@ function FlowsContent({ flowId }: { flowId?: string }) {
   };
 
   const executeSingleStep = async (stepIndex: number) => {
+    const credentialError = executionCredentialsError(credentials);
+    if (credentialError) {
+      setLog((prev) => [...prev, `[ERROR] ${credentialError}`]);
+      return;
+    }
     setIsRunning(true);
     setRunTotals(EMPTY_RUN_TOTALS);
     setPlannedExecutions(1);
@@ -247,6 +257,11 @@ function FlowsContent({ flowId }: { flowId?: string }) {
   };
 
   const executeAll = async () => {
+    const credentialError = executionCredentialsError(credentials);
+    if (credentialError) {
+      setLog((prev) => [...prev, `[ERROR] ${credentialError}`]);
+      return;
+    }
     setIsRunning(true);
     setLog([]);
     setRunTotals(EMPTY_RUN_TOTALS);

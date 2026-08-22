@@ -34,6 +34,7 @@ export function CredentialsForm({
           onChange={(event) => update('username', event.target.value)}
           placeholder="usuario CMS"
           autoComplete="username"
+          required
         />
       </label>
       <label htmlFor={`${formId}-password`} className="space-y-1.5">
@@ -46,6 +47,7 @@ export function CredentialsForm({
           onChange={(event) => update('password', event.target.value)}
           placeholder="••••••••"
           autoComplete="current-password"
+          required
         />
       </label>
       <label htmlFor={`${formId}-office`} className="space-y-1.5">
@@ -57,6 +59,7 @@ export function CredentialsForm({
           onChange={(event) => update('office', event.target.value)}
           placeholder="0001"
           inputMode="numeric"
+          required
         />
       </label>
       <label htmlFor={`${formId}-base-url`} className="space-y-1.5">

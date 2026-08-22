@@ -23,6 +23,14 @@ class CredentialsRequest(BaseModel):
             raise ValueError("base_url debe usar http o https")
         return normalized
 
+    def missing_execution_fields(self) -> list[str]:
+        required = {
+            "usuario": self.username,
+            "clave": self.password,
+            "oficina": self.office,
+        }
+        return [name for name, value in required.items() if not value.strip()]
+
 
 class RunModuleRequest(BaseModel):
     module_code: str = Field(min_length=2, max_length=16)
@@ -31,6 +39,15 @@ class RunModuleRequest(BaseModel):
     test_cards: str = Field(default="", max_length=100_000)
     test_accounts: str = Field(default="", max_length=100_000)
     test_clients: str = Field(default="", max_length=100_000)
+
+    @model_validator(mode="after")
+    def validate_execution_credentials(self) -> "RunModuleRequest":
+        missing = self.credentials.missing_execution_fields()
+        if missing:
+            raise ValueError(
+                f"Credenciales obligatorias: {', '.join(missing)}"
+            )
+        return self
 
 
 class ParseStepsRequest(BaseModel):
@@ -85,6 +102,11 @@ class ExecuteStepsRequest(BaseModel):
         )
         if total_wait > 300_000:
             raise ValueError("La suma de esperas no puede superar 300000 ms")
+        missing = self.credentials.missing_execution_fields()
+        if missing:
+            raise ValueError(
+                f"Credenciales obligatorias: {', '.join(missing)}"
+            )
         return self
 
 
