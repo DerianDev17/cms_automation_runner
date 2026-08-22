@@ -8,8 +8,10 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from uuid import uuid4
 
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
+from .pytest_runner import mask_secret
 
 
 def execute_steps_via_pytest(
@@ -25,10 +27,11 @@ def execute_steps_via_pytest(
     if not steps:
         return {"status": "NO_STEPS", "results": []}
 
-    script_content = _generate_playwright_script(steps, module_code, credentials, test_data)
+    script_content = _generate_playwright_script(steps, module_code)
     tmpdir = Path(tempfile.gettempdir()) / "cms_steps"
     tmpdir.mkdir(parents=True, exist_ok=True)
-    script_path = tmpdir / f"run_{module_code.lower()}_{os.getpid()}.py"
+    safe_module = "".join(char for char in module_code.lower() if char.isalnum() or char in "-_")
+    script_path = tmpdir / f"run_{safe_module or 'module'}_{os.getpid()}_{uuid4().hex}.py"
     script_path.write_text(script_content, encoding="utf-8")
 
     env = os.environ.copy()
@@ -39,6 +42,7 @@ def execute_steps_via_pytest(
     if credentials.get("office"):
         env["ADMIN_OFFICE"] = credentials["office"]
     env["CMS_BASE_URL"] = credentials.get("base_url", "https://atmfrontqa2.coonecta.com.ec/ExtremeWebTs")
+    env["CMS_RUNNER_EVIDENCE_DIR"] = str(EVIDENCE_ROOT)
 
     if test_data:
         if test_data.get("cards"):
@@ -62,13 +66,13 @@ def execute_steps_via_pytest(
             normalized = _normalize_step_execution_result(parsed)
             if result.returncode != 0:
                 normalized["status"] = "AUTOMATION_ERROR"
-                normalized["stderr"] = result.stderr[-2000:]
-            return normalized
+                normalized["stderr"] = _mask_output(result.stderr[-2000:], credentials.get("password", ""))
+            return _mask_sensitive_values(normalized, credentials.get("password", ""))
         except (json.JSONDecodeError, IndexError):
             return {
                 "status": "SCRIPT_ERROR",
-                "stdout": result.stdout[-2000:],
-                "stderr": result.stderr[-2000:],
+                "stdout": _mask_output(result.stdout[-2000:], credentials.get("password", "")),
+                "stderr": _mask_output(result.stderr[-2000:], credentials.get("password", "")),
                 "results": [],
             }
     except subprocess.TimeoutExpired:
@@ -127,14 +131,31 @@ def _is_bad_step(result: dict) -> bool:
     return status != "ok"
 
 
+def _mask_output(text: str, secret: str) -> str:
+    """Oculta el secreto tanto en texto plano como escapado dentro de JSON."""
+    masked = mask_secret(text, secret)
+    if secret:
+        escaped_secret = json.dumps(secret, ensure_ascii=False)[1:-1]
+        masked = mask_secret(masked, escaped_secret)
+    return masked
+
+
+def _mask_sensitive_values(value: object, secret: str) -> object:
+    if isinstance(value, str):
+        return _mask_output(value, secret)
+    if isinstance(value, list):
+        return [_mask_sensitive_values(item, secret) for item in value]
+    if isinstance(value, dict):
+        return {key: _mask_sensitive_values(item, secret) for key, item in value.items()}
+    return value
+
+
 def _generate_playwright_script(
     steps: list[dict],
     module_code: str,
-    credentials: dict,
-    test_data: dict | None = None,
 ) -> str:
-    steps_json = json.dumps(steps)
-    creds_json = json.dumps(credentials)
+    steps_json = json.dumps(steps, ensure_ascii=False)
+    module_json = json.dumps(module_code, ensure_ascii=False)
 
     return f'''"""Script autogenerado por StepExecutor."""
 import json, os, sys
@@ -143,11 +164,15 @@ from datetime import datetime
 from playwright.sync_api import sync_playwright
 
 STEPS = json.loads({json.dumps(steps_json)})
-CREDS = json.loads({json.dumps(creds_json)})
-MODULE = "{module_code}"
+CREDS = {{
+    "username": os.getenv("ADMIN_USER", ""),
+    "password": os.getenv("ADMIN_PASS", ""),
+    "office": os.getenv("ADMIN_OFFICE", ""),
+}}
+MODULE = {module_json}
 BASE_URL = os.getenv("CMS_BASE_URL", "https://atmfrontqa2.coonecta.com.ec/ExtremeWebTs")
 
-EVIDENCE_DIR = Path(__file__).resolve().parent.parent / "evidencias"
+EVIDENCE_DIR = Path(os.environ["CMS_RUNNER_EVIDENCE_DIR"])
 EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
 
 def click_with_retry(frame, selector, max_retries=3):
