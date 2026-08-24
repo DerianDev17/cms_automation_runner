@@ -29,6 +29,13 @@ informa `ready`.
 - Asistente supervisado: genera planes, bloquea ambigüedades, rechaza pasos
   incompletos antes de abrir Chromium y retira datos numéricos sensibles de su
   memoria aprobada.
+- Resolución adaptable para los módulos implementados: prioriza selectores
+  aprobados y usa roles, etiquetas, placeholders o texto visible solo cuando el
+  control es único; no fuerza clics ni depende de pausas predeterminadas.
+- Aprendizaje equivalente dentro de un módulo y reutilización entre módulos
+  únicamente después del consenso de al menos dos aprobaciones QA sin conflicto.
+- Pasos de evidencia, manuales, condicionales y externos clasificados de forma
+  explícita; un paso manual nunca puede cerrar una ejecución como aprobada.
 - Evidencia del asistente aislada por ejecución, visible en el historial y
   sometida a la retención configurada.
 - Evidencia E2E, capturas finales y vídeos aislados por ejecución y módulo,
@@ -63,6 +70,9 @@ informa `ready`.
 | TECH-001 | Capturas, vídeos y adjuntos de pytest comparten la ruta configurada `<raíz>/<run_id>/<módulo>` sin depender de `CASE_ID`. |
 | TECH-002 | Los reportes emergentes esperan carga y contenido visible; los timeouts ya no producen capturas vacías silenciosas. |
 | TECH-003 | Se retiró la pausa fija de 3 segundos del postback compartido por CM17, CM88, CM89, CMA4, CM97 y MD16. |
+| TECH-004 | El asistente navega los 37 módulos implementados y resuelve 103 acciones del catálogo por selector u objetivo visible; 27 acciones ambiguas permanecen bloqueadas. |
+| TECH-005 | El aprendizaje reconoce frases equivalentes y solo cruza módulos cuando dos módulos aprobados coinciden en el selector. |
+| TECH-006 | Once instrucciones condicionales o externas y una captura se clasifican explícitamente; ya no caen en un clic genérico. |
 
 ## Deuda pendiente
 
@@ -74,8 +84,8 @@ informa `ready`.
 
 ## Evidencia de verificación local
 
-- `pytest tests/unit`: **160 aprobadas**.
-- Descubrimiento seguro: **208 casos encontrados** sin ejecutar el CMS.
+- `pytest tests/unit`: **191 aprobadas**.
+- Descubrimiento seguro: **239 casos encontrados** sin ejecutar el CMS.
 - `npm run lint`: aprobado.
 - `npm run build`: aprobado.
 - `npm audit`: **0 vulnerabilidades**.
