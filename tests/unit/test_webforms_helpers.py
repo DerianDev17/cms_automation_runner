@@ -141,10 +141,11 @@ class _FakeClickTarget:
 
 
 class _FakeSelectLocator:
-    def __init__(self, selector, options_by_selector, calls):
+    def __init__(self, selector, options_by_selector, calls, disabled_selectors):
         self.selector = selector
         self.options_by_selector = options_by_selector
         self.calls = calls
+        self.disabled_selectors = disabled_selectors
 
     def count(self):
         base_selector = self.selector.removesuffix(" option")
@@ -154,21 +155,30 @@ class _FakeSelectLocator:
         base_selector = self.selector.removesuffix(" option")
         return self.options_by_selector.get(base_selector, [])
 
+    def is_enabled(self):
+        return self.selector not in self.disabled_selectors
+
     def wait_for(self, state, timeout):
         self.calls.append(("select_wait_for", self.selector, state, timeout))
 
+    def select_option(self, *, index):
+        self.calls.append(("select_option", self.selector, index))
+
 
 class _FakeSelectFrame:
-    def __init__(self, options_by_selector, *, timeout=False):
+    def __init__(self, options_by_selector, *, timeout=False, disabled_selectors=None):
         self.options_by_selector = options_by_selector
         self.timeout = timeout
+        self.disabled_selectors = set(disabled_selectors or [])
         self.calls = []
 
     def locator(self, selector):
-        return _FakeSelectLocator(selector, self.options_by_selector, self.calls)
-
-    def evaluate(self, script, args):
-        self.calls.append(("evaluate", args))
+        return _FakeSelectLocator(
+            selector,
+            self.options_by_selector,
+            self.calls,
+            self.disabled_selectors,
+        )
 
     def wait_for_load_state(self, state, timeout):
         self.calls.append(("wait_for_load_state", state, timeout))
@@ -264,7 +274,7 @@ def test_select_option_with_fallback_uses_matching_selector():
     )
 
     assert selected == "Banco Uno"
-    assert ("evaluate", ["#secondary", "Banco Uno"]) in frame.calls
+    assert ("select_option", "#secondary", 1) in frame.calls
 
 
 def test_select_option_with_fallback_uses_first_discovered_option(capsys):
@@ -280,7 +290,7 @@ def test_select_option_with_fallback_uses_first_discovered_option(capsys):
     )
 
     assert selected == "Todas"
-    assert ("evaluate", ["#secondary", "Todas"]) in frame.calls
+    assert ("select_option", "#secondary", 0) in frame.calls
     assert "Usando 'Todas'" in capsys.readouterr().out
 
 
@@ -316,6 +326,42 @@ def test_select_option_with_fallback_waits_for_postback_without_fixed_delay():
     assert ("wait_for_load_state", "domcontentloaded", 10_000) in frame.calls
     assert ("select_wait_for", "#entity", "visible", 10_000) in frame.calls
     assert not any(call[0] == "wait_for_timeout" for call in frame.calls)
+
+
+def test_select_option_with_fallback_does_not_invoke_postback_from_javascript():
+    frame = _FakeSelectFrame({"#entity": ["Todas"]})
+    helper = BaseWebFormsPage(_FakePage())
+
+    helper.select_option_with_fallback(
+        frame,
+        ["#entity"],
+        "Todas",
+        module_code="CM17",
+        field_name="Entidad",
+    )
+
+    assert ("select_option", "#entity", 0) in frame.calls
+    assert not any(call[0] == "evaluate" for call in frame.calls)
+
+
+def test_select_option_with_fallback_preserves_read_only_selection(capsys):
+    frame = _FakeSelectFrame(
+        {"#entity": ["CB COOPERATIVA"]},
+        disabled_selectors={"#entity"},
+    )
+    helper = BaseWebFormsPage(_FakePage())
+
+    selected = helper.select_option_with_fallback(
+        frame,
+        ["#entity"],
+        "Todas",
+        module_code="CM17",
+        field_name="Entidad",
+    )
+
+    assert selected == "CB COOPERATIVA"
+    assert not any(call[0] == "select_option" for call in frame.calls)
+    assert "solo lectura" in capsys.readouterr().out
 
 
 def test_click_and_capture_popup_saves_report_and_returns_path(tmp_path, monkeypatch):

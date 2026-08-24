@@ -111,11 +111,21 @@ class BaseWebFormsPage:
 
         for selector in selectors:
             try:
-                if frame.locator(selector).count() == 0:
+                control = frame.locator(selector)
+                if control.count() == 0:
                     continue
                 options = discover_select_options(frame, selector)
             except Exception:
                 continue
+
+            if not control.is_enabled():
+                current = options[0] if options else None
+                if current:
+                    print(
+                        f"[{module_code}] {field_name} es de solo lectura. "
+                        f"Conservando '{current}'."
+                    )
+                return current
 
             last_options = options
             last_selector = selector
@@ -137,27 +147,19 @@ class BaseWebFormsPage:
 
     @staticmethod
     def _select_webforms_option(frame, selector: str, text: str) -> None:
-        """Selecciona por texto y dispara el postback esperado por ASP.NET."""
-        frame.evaluate(
-            """
-            ([selector, text]) => {
-                const select = document.querySelector(selector);
-                if (!select) return;
-                const options = Array.from(select.options);
-                const match = options.find((option) => option.text.trim().startsWith(text))
-                    || options.find((option) => option.text.includes(text));
-                if (!match) return;
-                select.value = match.value;
-                select.dispatchEvent(new Event('change', { bubbles: true }));
-                if (typeof __doPostBack === 'function' && select.name) {
-                    __doPostBack(select.name, '');
-                }
-            }
-            """,
-            [selector, text],
-        )
+        """Selecciona con Playwright para respetar el postback nativo de WebForms."""
+        options = discover_select_options(frame, selector)
+        try:
+            option_index = options.index(text)
+        except ValueError as exc:
+            raise DataUnavailable(
+                f"La opcion '{text}' ya no esta disponible en {selector}"
+            ) from exc
+
+        control = frame.locator(selector)
+        control.select_option(index=option_index)
         frame.wait_for_load_state("domcontentloaded", timeout=10_000)
-        frame.locator(selector).wait_for(state="visible", timeout=10_000)
+        control.wait_for(state="visible", timeout=10_000)
 
     def capture_evidence(self, module_code: str, label: str, *, full_page: bool = True) -> str:
         """Captura evidencia con nombre consistente por modulo."""
