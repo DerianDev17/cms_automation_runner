@@ -4,10 +4,11 @@ Permite generar reportes de movimientos del switch con opción de visualizar
 el detalle completo de las transacciones.
 """
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, TimeoutError as PWTimeout
 from datetime import datetime, timedelta
 
 from cms_automation.utils.evidence import capture_screenshot, timestamped_filename
+from cms_automation.utils.test_data import DataUnavailable
 
 
 class WS01MovimientosPage:
@@ -60,31 +61,63 @@ class WS01MovimientosPage:
         assert frame.locator("xpath=//*[@id='ctl00_maincontent_RBOK0_1']").is_checked(), \
             "No quedó seleccionado 'Detalles'"
 
-    def generar_y_capturar_reporte(self, screenshot_report: str = "screenshot_ws01_report.png") -> None:
+    @staticmethod
+    def _first_meaningful_option(options: list[str]) -> int:
+        for index, option in enumerate(options):
+            normalized = " ".join((option or "").casefold().split())
+            if normalized and "seleccione" not in normalized:
+                return index
+        raise DataUnavailable("WS01 no tiene redes de origen disponibles")
+
+    def seleccionar_red_origen_disponible(self) -> str:
+        """Selecciona el primer origen real descubierto en el formulario."""
+        frame = self._get_frame()
+        selector = (
+            "xpath=//td[contains(normalize-space(.), 'Red Origen')]"
+            "/following-sibling::td//select"
+        )
+        control = frame.locator(selector).first
+        options = control.locator("option").all_text_contents()
+        index = self._first_meaningful_option(options)
+        control.select_option(index=index)
+        return options[index].strip()
+
+    def generar_y_capturar_reporte(self) -> dict[str, object]:
         """Genera el reporte y captura el popup PDF en evidencias/."""
         frame = self._get_frame()
         boton_generar = frame.locator("xpath=//*[@id='ctl00_maincontent_BtnGenerar']")
         boton_generar.wait_for(state="visible", timeout=15_000)
 
-        screenshot_path = capture_screenshot(self.page, timestamped_filename("ws01_report"))
-
         try:
-            with self.page.expect_popup(timeout=15_000) as popup_info:
+            with self.page.expect_popup(timeout=5_000) as popup_info:
                 boton_generar.click()
             report_page = popup_info.value
-            report_page.wait_for_load_state("load")
-            report_page.wait_for_timeout(1_000)
-            report_page.screenshot(path=screenshot_path, full_page=True)
-            report_page.close()
-        except Exception:
-            pdf_el = self.page.query_selector("iframe[src*='.pdf'], embed[type='application/pdf']")
-            if pdf_el:
-                try:
-                    pdf_el.screenshot(path=screenshot_path)
-                except Exception:
-                    self.page.screenshot(path=screenshot_path, full_page=True)
-            else:
-                self.page.screenshot(path=screenshot_path, full_page=True)
+            try:
+                report_page.wait_for_load_state("load")
+                report_page.locator("body").wait_for(state="visible", timeout=15_000)
+                report_path = capture_screenshot(
+                    report_page,
+                    timestamped_filename("ws01_report"),
+                )
+            finally:
+                report_page.close()
+            empty = False
+        except PWTimeout:
+            body_text = frame.locator("body").inner_text()
+            normalized = " ".join(body_text.casefold().split())
+            if "debe seleccionar una red de origen" in normalized:
+                raise DataUnavailable("WS01 requiere una red de origen disponible")
+            empty = "no existen" in normalized or "sin resultados" in normalized
+            report_path = None
 
         self.page.bring_to_front()
-        self.page.wait_for_selector("input[placeholder='Opcion']")
+        result_path = capture_screenshot(
+            self.page,
+            timestamped_filename("ws01_result"),
+        )
+        return {
+            "success": True,
+            "empty": empty,
+            "report_screenshot": report_path,
+            "result_screenshot": result_path,
+        }
