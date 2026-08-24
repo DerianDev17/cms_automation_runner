@@ -4,10 +4,10 @@ Fecha de revisión: 2026-08-24
 
 ## Decisión actual
 
-**NO-GO** hasta rotar la credencial local expuesta y completar una prueba
-controlada contra el ambiente CMS autorizado. El backend, la interfaz, las
-pruebas unitarias y Chromium quedaron estables en local; esta estación ya
-informa `ready`.
+**NO-GO** hasta rotar la credencial local expuesta. La prueba controlada de
+CM35 contra el ambiente CMS autorizado ya fue aprobada con un perfil de solo
+lectura; el backend, la interfaz, las pruebas unitarias y Chromium quedaron
+estables en local y esta estación informa `ready`.
 
 ## Controles implementados
 
@@ -42,6 +42,10 @@ informa `ready`.
   incluso cuando no se selecciona un caso individual.
 - Reportes emergentes y postbacks WebForms sincronizados con estados visibles;
   el helper compartido ya no usa pausas fijas ni oculta timeouts de carga.
+- La espera compartida de módulos filtra controles visibles antes de elegir el
+  primero, por lo que tolera formularios WebForms con controles ocultos.
+- El smoke CM35 valida presencia de valores y registra sus permisos sin exigir
+  edición; funciona con perfiles editables y de solo lectura sin cambiar costos.
 - Aprendizaje transaccional: una regla solo cambia en memoria después de
   confirmarse su persistencia; los fallos de almacenamiento se reportan.
 
@@ -50,7 +54,6 @@ informa `ready`.
 | ID | Prioridad | Evidencia comprobada | Acción de cierre |
 |---|---|---|---|
 | PROD-003 | P0 | El archivo local ignorado `config/qa.yaml` contiene una contraseña real en texto plano. | Rotar esa contraseña y mover el secreto al mecanismo aprobado por operaciones. No versionarlo. |
-| PROD-004 | P0 | No se ejecutó un smoke real de CM35 durante esta revisión. | Con navegador instalado y acceso autorizado, ejecutar CM35 y revisar evidencia, resultado e historial. |
 
 ## Bloqueos cerrados en esta revisión
 
@@ -58,6 +61,7 @@ informa `ready`.
 |---|---|
 | PROD-001 | Chromium instalado; smoke aislado correcto y readiness en estado `ready`. |
 | PROD-002 | Dependencias actualizadas; `npm audit` informa cero vulnerabilidades. |
+| PROD-004 | Smoke real CM35 aprobado en QA con un perfil de solo lectura; reporte, captura y vídeo conservados en `evidencias/20260824_100626/CM35`. |
 | PROD-006 | CI versionado y smoke CM35 manual protegido disponibles en GitHub Actions. |
 | PROD-007 | Estado de trabajos persistido; las ejecuciones interrumpidas se recuperan como fallidas al reiniciar. |
 | PROD-010 | Las capturas del asistente usan una carpeta única por ejecución, se registran y respetan `CMS_RUNNER_MAX_EVIDENCE_RUNS`. |
@@ -73,6 +77,8 @@ informa `ready`.
 | TECH-004 | El asistente navega los 37 módulos implementados y resuelve 103 acciones del catálogo por selector u objetivo visible; 27 acciones ambiguas permanecen bloqueadas. |
 | TECH-005 | El aprendizaje reconoce frases equivalentes y solo cruza módulos cuando dos módulos aprobados coinciden en el selector. |
 | TECH-006 | Once instrucciones condicionales o externas y una captura se clasifican explícitamente; ya no caen en un clic genérico. |
+| TECH-007 | La espera de carga selecciona el primer control visible y evita timeouts cuando el DOM conserva controles ocultos. |
+| TECH-008 | CM35 distingue valores editables y de solo lectura; el smoke ya no confunde permisos limitados con una pantalla incompleta. |
 
 ## Deuda pendiente
 
@@ -84,7 +90,7 @@ informa `ready`.
 
 ## Evidencia de verificación local
 
-- `pytest tests/unit`: **191 aprobadas**.
+- `pytest tests/unit`: **193 aprobadas**.
 - Descubrimiento seguro: **239 casos encontrados** sin ejecutar el CMS.
 - `npm run lint`: aprobado.
 - `npm run build`: aprobado.
@@ -96,12 +102,13 @@ informa `ready`.
   bloqueante retirada.
 - Asistente UI aislado: plan CM35 generado, paso ambiguo bloqueado después de editar
   su selector y 0 errores de consola.
-- No se lanzó ninguna automatización contra el CMS real durante esta revisión.
+- Smoke real CM35: **1 aprobado en 7.85 s**, sin guardar ni modificar valores;
+  evidencia en `evidencias/20260824_100626/CM35`.
 
 ## Criterio de GO
 
-1. Resolver PROD-003 y PROD-004.
+1. Resolver PROD-003.
 2. Confirmar `/health` con HTTP 200 y `/health/ready` con HTTP 200.
 3. Confirmar `npm audit` sin vulnerabilidades altas o documentar una excepción aprobada.
-4. Ejecutar el smoke CM35 y conservar su evidencia.
+4. Conservar la evidencia aprobada de CM35 y repetir el smoke antes de la salida.
 5. Validar despliegue HTTPS, restauración/rollback y monitoreo antes de habilitar usuarios.
