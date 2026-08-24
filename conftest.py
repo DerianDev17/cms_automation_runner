@@ -19,6 +19,8 @@ import yaml
 from dotenv import load_dotenv
 from playwright.sync_api import BrowserContext, Page
 
+from cms_automation.utils.evidence import resolve_evidence_root
+
 
 def _load_yaml(path: Path) -> dict:
     with path.open("r", encoding="utf-8") as f:
@@ -162,12 +164,7 @@ def browser_type_launch_args(pytestconfig, browser_type_launch_args: dict) -> di
 
 
 def _runner_evidence_base() -> Path:
-    run_id = os.getenv("RUN_ID", "").strip()
-    case_id = os.getenv("CASE_ID", "").strip()
-    module_code = os.getenv("MODULE_CODE", "").strip()
-    if run_id and case_id and module_code:
-        return Path("evidencias") / run_id / case_id / module_code
-    return Path("evidencias")
+    return resolve_evidence_root()
 
 
 def _evidence_dir(kind: str | None = None) -> Path:
@@ -195,8 +192,6 @@ def browser_context_args(config: dict, browser_context_args: dict) -> dict:
 
 # -------------- Evidencias HTML (screenshots y vídeo) --------------
 
-EVIDENCIAS_DIR = Path("evidencias")
-EVIDENCIAS_DIR.mkdir(exist_ok=True)
 
 @pytest.hookimpl(tryfirst=True, hookwrapper=True)
 def pytest_runtest_makereport(item, call):

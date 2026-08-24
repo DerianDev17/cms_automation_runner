@@ -5,11 +5,12 @@ Utilidades base para modulos ASP.NET WebForms embebidos en iframes.
 from __future__ import annotations
 
 import csv
-from datetime import datetime
+import os
 from pathlib import Path
 
 from playwright.sync_api import Page, TimeoutError as PWTimeout
 
+from cms_automation.utils.evidence import capture_screenshot, timestamped_filename
 from cms_automation.utils.selectors import CommonSelectors, get_iframe_selector
 from cms_automation.utils.test_data import (
     DataUnavailable,
@@ -168,12 +169,14 @@ class BaseWebFormsPage:
         full_page: bool = True,
     ) -> str:
         """Captura evidencia de la pagina indicada con nombre consistente."""
-        evidence_dir = Path("evidencias") / module_code.lower()
-        evidence_dir.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        path = evidence_dir / f"{module_code.lower()}_{label}_{timestamp}.png"
-        target_page.screenshot(path=str(path), full_page=full_page)
-        return str(path)
+        subdir = None if os.getenv("RUN_ID", "").strip() else module_code.lower()
+        filename = timestamped_filename(f"{module_code.lower()}_{label}")
+        return capture_screenshot(
+            target_page,
+            filename,
+            full_page=full_page,
+            subdir=subdir,
+        )
 
     def click_and_capture_popup(
         self,
