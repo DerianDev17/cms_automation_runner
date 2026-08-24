@@ -23,10 +23,10 @@ class CM35ParametrosCostosPage(BaseWebFormsPage):
     MODULE_CODE = "CM35"
     READY_CONTROL = "select, input[type='text'], input[type='number']"
     PARAMETER_SELECTS = "select:visible"
-    EDITABLE_VALUES = (
-        "input[type='text']:visible:not([disabled]):not([readonly]), "
-        "input[type='number']:visible:not([disabled]):not([readonly]), "
-        "textarea:visible:not([disabled]):not([readonly])"
+    VALUE_CONTROLS = (
+        "input[type='text']:visible, "
+        "input[type='number']:visible, "
+        "textarea:visible"
     )
 
     def __init__(self, page: Page) -> None:
@@ -65,15 +65,17 @@ class CM35ParametrosCostosPage(BaseWebFormsPage):
             """
         )
 
-        editable_controls = frame.locator(self.EDITABLE_VALUES)
-        editable_values = editable_controls.evaluate_all(
+        value_controls = frame.locator(self.VALUE_CONTROLS)
+        values = value_controls.evaluate_all(
             """
             elements => elements.map((element, index) => ({
                 key: element.id || element.name || `field-${index}`,
                 value: element.value || '',
+                editable: !element.disabled && !element.readOnly,
             }))
             """
         )
+        editable_values = [value for value in values if value["editable"]]
 
         return {
             "parameter_count": len(parameters),
@@ -81,8 +83,11 @@ class CM35ParametrosCostosPage(BaseWebFormsPage):
                 bool(parameter["selected_text"]) and parameter["option_count"] > 0
                 for parameter in parameters
             ),
+            "value_control_count": len(values),
             "editable_value_count": len(editable_values),
+            "read_only_value_count": len(values) - len(editable_values),
             "parameters": parameters,
+            "values": values,
             "editable_values": editable_values,
         }
 

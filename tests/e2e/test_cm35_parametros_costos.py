@@ -18,5 +18,5 @@ def test_cm35_parametros_costos(page, login):
 
     assert configuration["parameter_count"] > 0
     assert configuration["selected_parameter_count"] > 0
-    assert configuration["editable_value_count"] > 0
+    assert configuration["value_control_count"] > 0
     assert Path(evidence_path).is_file()
