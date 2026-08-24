@@ -8,7 +8,7 @@ navegación evita duplicar la lógica de localización de elementos.
 
 import re
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, TimeoutError as PWTimeout
 
 
 MODULE_CODE_PATTERN = re.compile(r"(?:CM[A-Z0-9]{2}|WS\d{2}|MD\d{2})")
@@ -32,13 +32,16 @@ class MenuPage:
         Método genérico para abrir un elemento del menú usando el cuadro de búsqueda.
         Llena el input de búsqueda (por id), hace clic en el botón de buscar y espera el iframe del módulo.
         """
-        # Llenar el input de búsqueda usando el id real
-        self.page.fill("#Sbar", text)
-        # Hacer clic en el botón de búsqueda
-        self.page.click("button.searchB", force=True)
-        # Esperar a que el iframe del módulo aparezca (si aplica)
         iframe_selector = f"iframe[name='iframe_{text.upper()}']"
-        self.page.wait_for_selector(iframe_selector, timeout=30_000)
+        for attempt in range(2):
+            self.page.fill("#Sbar", text)
+            self.page.click("button.searchB", force=True)
+            try:
+                self.page.wait_for_selector(iframe_selector, timeout=15_000)
+                return
+            except PWTimeout:
+                if attempt == 1:
+                    raise
 
     def open_cm01(self) -> None:
         """Abre el módulo CM01 – Solicitud de Tarjetas Nominadas."""
