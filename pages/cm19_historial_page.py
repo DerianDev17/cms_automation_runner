@@ -10,6 +10,7 @@ import csv
 from pathlib import Path
 
 from cms_automation.utils.evidence import capture_screenshot, timestamped_filename
+from cms_automation.utils.test_data import DataUnavailable
 
 
 class CM19HistorialPage:
@@ -129,6 +130,6 @@ class CM19HistorialPage:
     def run_all_from_csv(self, csv_path: str | None = None, days: int = 15) -> None:
         cards = self.load_cards_from_csv(csv_path)
         if not cards:
-            raise RuntimeError("No se encontraron tarjetas en el CSV")
+            raise DataUnavailable("No se encontraron tarjetas en el CSV")
         for c in cards:
             self.run_for_card(c, days=days)
