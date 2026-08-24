@@ -174,7 +174,10 @@ Si ves el error `ModuleNotFoundError: No module named 'cms_automation'`, signifi
 ## 3. Reportes y evidencias
 
 - **Reporte HTML**: `pytest.ini` ya incluye `--html=reports/report.html --self-contained-html`, por lo que cada ejecución genera un reporte autónomo en `reports/`.
-- **Capturas y vídeos**: el hook `pytest_runtest_makereport` mueve archivos recientes (prefijos `screenshot_` o `video_`) a la carpeta `artefacts/` y los adjunta automáticamente en el reporte HTML. Los vídeos provienen de la configuración `record_video_dir` en `browser_context_args`.
+- **Ejecución local**: las capturas de los Page Objects se guardan en `evidencias/<modulo>/`, las capturas finales del hook en `evidencias/imagenes/` y los vídeos en `videos/`.
+- **Ejecución desde el runner**: el reporte HTML, las capturas y los vídeos quedan aislados en `CMS_RUNNER_EVIDENCE_DIR/<run_id>/<modulo>/`. El runner asigna `run_id` y módulo automáticamente; no se necesita un identificador de caso para mantener el aislamiento.
+- **Nombres de capturas**: los Page Objects usan `<modulo>_<etiqueta>_<timestamp>.png`. Las capturas finales automáticas usan `screenshot_<timestamp>.png`.
+- **Adjuntos**: `pytest_runtest_makereport` incorpora las capturas y vídeos recientes al reporte HTML de la ejecución.
 - **Descargas**: utiliza `utils/files.py::save_download` para guardar archivos descargados durante las pruebas en la carpeta `downloads/` (se crea bajo demanda).
 - **Reportes Allure** (opcional):
 
@@ -191,7 +194,7 @@ Si ves el error `ModuleNotFoundError: No module named 'cms_automation'`, signifi
 - Mantén los Page Objects enfocados en acciones de alto nivel; delega validaciones complejas a los tests o helpers.
 - Prioriza selectores basados en `data-testid`; si no existen, documenta los selectores alternativos y centralízalos en `utils/selectors.py`.
 - Versiona únicamente credenciales ficticias. Para información real utiliza `.env` o variables de entorno del sistema.
-- Limpia periódicamente `artefacts/`, `videos/` y `reports/` para evitar ocupar espacio innecesario.
+- Limpia periódicamente las ejecuciones locales de `evidencias/`, `videos/`, `reports/` y `downloads/` para evitar ocupar espacio innecesario. El runner aplica su propia retención a las ejecuciones completadas.
 
 ## 5. Resolución de problemas comunes
 
@@ -199,7 +202,7 @@ Si ves el error `ModuleNotFoundError: No module named 'cms_automation'`, signifi
 |----------|----------------|-------------------|
 | `ModuleNotFoundError: cms_automation` | El intérprete no encuentra el paquete | Renombra la carpeta, crea un enlace simbólico o ajusta `PYTHONPATH` según la sección 2.5. |
 | `Timeout 30000ms exceeded` al abrir módulos | Selectores desactualizados o entorno lento | Revisa los selectores en el Page Object correspondiente y considera aumentar los `timeout` en `config/<entorno>.yaml` o en los métodos `wait_for_*`. |
-| Capturas vacías en `artefacts/` | Playwright cerró la página antes de capturar | Asegura que el test no finalice abruptamente; puedes añadir `page.wait_for_timeout(1000)` antes de cerrar o revisar que la fixture `page` no se interrumpa por excepciones. |
+| Capturas vacías en `evidencias/` | La pantalla esperada no terminó de cargar o el test finalizó abruptamente | Espera una señal observable de la pantalla, como una tabla o mensaje visible. Evita pausas fijas; el helper compartido ya valida la carga y el cuerpo visible de los reportes emergentes. |
 | Errores SSL en QA | Certificados no válidos | `browser_type_launch_args` y `browser_context_args` ya establecen `--ignore-certificate-errors` e `ignore_https_errors=True`. Verifica que se esté utilizando la configuración por defecto. |
 | Sin datos en reportes CM | CSV vacío o tarjetas inexistentes | Verifica el contenido de `tests/data/cards.csv` y que las tarjetas existan en el entorno de prueba. |
 

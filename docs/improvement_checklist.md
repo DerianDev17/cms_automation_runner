@@ -24,7 +24,7 @@ Esta lista agrupa iniciativas que pueden planificarse para aumentar la robustez 
 - [ ] Unificar los selectores en `utils/selectors.py` y reemplazar localizaciones frágiles por atributos `data-testid` cuando estén disponibles.
 - [ ] Implementar validaciones de esquema de datos (con `pydantic` o `jsonschema`) para los servicios web.
 - [ ] Crear utilidades para manejar datos de prueba parametrizados en `fixtures/`.
-- [ ] Definir convenciones de nombrado para evidencias (capturas y vídeos) y documentarlas en `docs/`.
+- [x] Definir convenciones de nombrado y aislamiento para evidencias (capturas y vídeos); documentadas en `docs/usage.md`.
 
 ## Observabilidad y reporte
 

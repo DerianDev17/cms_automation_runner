@@ -207,7 +207,9 @@ y puede rechazarse para desactivarla. La memoria se guarda en
 ## Reportes y evidencias
 
 - `pytest.ini` añade por defecto `--html=reports/report.html --self-contained-html`, generando un reporte HTML independiente por ejecución.
-- El hook `pytest_runtest_makereport` centraliza capturas de pantalla y vídeos en `artefacts/` y adjunta los archivos relevantes al reporte.
+- En ejecuciones locales, el hook centraliza capturas en `evidencias/imagenes/`; los Page Objects usan `evidencias/<modulo>/` y Playwright guarda vídeos en `videos/`.
+- El runner aísla el reporte, las capturas y los vídeos en `CMS_RUNNER_EVIDENCE_DIR/<run_id>/<modulo>/` y adjunta los archivos relevantes al reporte.
+- Las capturas de los módulos siguen la convención `<modulo>_<etiqueta>_<timestamp>.png`.
 - Para generar reportes **Allure** (opcional):
 
   ```bash
@@ -252,7 +254,7 @@ cms_automation/
 - Prioriza selectores estables (`data-testid`, atributos semánticos) para reducir roturas por cambios de UI.
 - Mantén los Page Objects con responsabilidades acotadas; las aserciones complejas deben vivir en los tests o helpers.
 - Versiona únicamente datos ficticios. Las credenciales reales deben cargarse vía `.env` o variables de entorno.
-- Limpia periódicamente `artefacts/`, `videos/`, `reports/` y `downloads/` para evitar que crezcan en exceso.
+- Limpia periódicamente las ejecuciones locales de `evidencias/`, `videos/`, `reports/` y `downloads/`; el runner aplica retención automática a sus ejecuciones completadas.
 - Ejecuta `pytest` localmente antes de subir cambios o abrir un Pull Request.
 
 Con esta guía tendrás una referencia completa para preparar el entorno, ejecutar las pruebas y extender la automatización del CMS con confianza.

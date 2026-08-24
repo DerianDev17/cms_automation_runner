@@ -31,6 +31,10 @@ informa `ready`.
   memoria aprobada.
 - Evidencia del asistente aislada por ejecución, visible en el historial y
   sometida a la retención configurada.
+- Evidencia E2E, capturas finales y vídeos aislados por ejecución y módulo,
+  incluso cuando no se selecciona un caso individual.
+- Reportes emergentes y postbacks WebForms sincronizados con estados visibles;
+  el helper compartido ya no usa pausas fijas ni oculta timeouts de carga.
 - Aprendizaje transaccional: una regla solo cambia en memoria después de
   confirmarse su persistencia; los fallos de almacenamiento se reportan.
 
@@ -52,6 +56,14 @@ informa `ready`.
 | PROD-010 | Las capturas del asistente usan una carpeta única por ejecución, se registran y respetan `CMS_RUNNER_MAX_EVIDENCE_RUNS`. |
 | PROD-011 | La memoria aprendida conserva el último estado confirmado si falla el disco y la API responde 503. |
 
+## Deuda técnica cerrada en esta revisión
+
+| ID | Resultado |
+|---|---|
+| TECH-001 | Capturas, vídeos y adjuntos de pytest comparten la ruta configurada `<raíz>/<run_id>/<módulo>` sin depender de `CASE_ID`. |
+| TECH-002 | Los reportes emergentes esperan carga y contenido visible; los timeouts ya no producen capturas vacías silenciosas. |
+| TECH-003 | Se retiró la pausa fija de 3 segundos del postback compartido por CM17, CM88, CM89, CMA4, CM97 y MD16. |
+
 ## Deuda pendiente
 
 | ID | Prioridad | Riesgo | Recomendación |
@@ -62,8 +74,8 @@ informa `ready`.
 
 ## Evidencia de verificación local
 
-- `pytest tests/unit`: **155 aprobadas**.
-- Descubrimiento seguro: **203 casos encontrados** sin ejecutar el CMS.
+- `pytest tests/unit`: **160 aprobadas**.
+- Descubrimiento seguro: **208 casos encontrados** sin ejecutar el CMS.
 - `npm run lint`: aprobado.
 - `npm run build`: aprobado.
 - `npm audit`: **0 vulnerabilidades**.
