@@ -1,6 +1,6 @@
 # Preparación para producción del CMS Runner
 
-Fecha de revisión: 2026-08-22
+Fecha de revisión: 2026-08-24
 
 ## Decisión actual
 
@@ -26,7 +26,9 @@ informa `ready`.
 - Endpoints `/health` y `/health/ready` para vida y disponibilidad.
 - CI para pruebas unitarias, descubrimiento de casos, auditoría, lint y build.
 - Smoke CM35 manual protegido por entorno, secretos y publicación de evidencia.
-- Asistente supervisado: genera planes, bloquea ambigüedades y solo reutiliza selectores aprobados.
+- Asistente supervisado: genera planes, bloquea ambigüedades, rechaza pasos
+  incompletos antes de abrir Chromium y retira datos numéricos sensibles de su
+  memoria aprobada.
 
 ## Bloqueos de salida
 
@@ -54,8 +56,8 @@ informa `ready`.
 
 ## Evidencia de verificación local
 
-- `pytest tests/unit`: **145 aprobadas**.
-- Descubrimiento seguro: **193 casos encontrados** sin ejecutar el CMS.
+- `pytest tests/unit`: **152 aprobadas**.
+- Descubrimiento seguro: **200 casos encontrados** sin ejecutar el CMS.
 - `npm run lint`: aprobado.
 - `npm run build`: aprobado.
 - `npm audit`: **0 vulnerabilidades**.
