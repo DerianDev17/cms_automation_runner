@@ -17,11 +17,11 @@ from .automation_models import (
     AutomationFeedbackResponse,
     AutomationLearningStats,
     LearnedAutomationRule,
+    SENSITIVE_NUMERIC_PATTERN,
 )
 
 
 logger = logging.getLogger(__name__)
-LONG_NUMBER_PATTERN = re.compile(r"\b\d{6,}\b")
 NON_WORD_PATTERN = re.compile(r"[^a-z0-9_{}]+")
 
 
@@ -30,8 +30,13 @@ def normalize_learning_description(description: str) -> str:
     without_accents = "".join(
         character for character in decomposed if not unicodedata.combining(character)
     )
-    without_data = LONG_NUMBER_PATTERN.sub("{dato}", without_accents)
+    without_data = redact_learning_text(without_accents)
     return " ".join(NON_WORD_PATTERN.sub(" ", without_data).split())
+
+
+def redact_learning_text(value: str) -> str:
+    """Retira valores numéricos sensibles antes de persistir metadatos."""
+    return SENSITIVE_NUMERIC_PATTERN.sub("{dato}", value.strip())
 
 
 def _rule_id(module_code: str, action: str, normalized_description: str) -> str:
@@ -71,14 +76,14 @@ class AutomationLearningStore:
                     rule_id=rule_id,
                     module_code=feedback.module_code,
                     normalized_description=normalized,
-                    description=feedback.description.strip(),
+                    description=redact_learning_text(feedback.description),
                     action=feedback.action,
                     selector=feedback.selector,
                     updated_at=datetime.now().isoformat(),
                 )
             current.approvals += int(feedback.approved)
             current.rejections += int(not feedback.approved)
-            current.note = feedback.note.strip()
+            current.note = redact_learning_text(feedback.note)
             current.updated_at = datetime.now().isoformat()
             self._rules[rule_id] = current
             self._persist()
@@ -110,11 +115,38 @@ class AutomationLearningStore:
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
             raw_rules = payload.get("rules", []) if isinstance(payload, dict) else []
-            rules = [LearnedAutomationRule.model_validate(item) for item in raw_rules]
+            if not isinstance(raw_rules, list):
+                raise ValueError("La colección de reglas no es válida")
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             logger.warning("No se pudo cargar la memoria de automatización", exc_info=True)
             return
+
+        rules: list[LearnedAutomationRule] = []
+        requires_cleanup = False
+        for raw_rule in raw_rules:
+            try:
+                rule = LearnedAutomationRule.model_validate(raw_rule)
+            except (TypeError, ValueError):
+                logger.warning("Se ignoró una regla de automatización inválida")
+                requires_cleanup = True
+                continue
+            if SENSITIVE_NUMERIC_PATTERN.search(rule.selector):
+                logger.warning(
+                    "Se retiró una regla con datos de prueba incrustados en el selector"
+                )
+                requires_cleanup = True
+                continue
+            safe_description = redact_learning_text(rule.description)
+            safe_note = redact_learning_text(rule.note)
+            if safe_description != rule.description or safe_note != rule.note:
+                rule = rule.model_copy(
+                    update={"description": safe_description, "note": safe_note}
+                )
+                requires_cleanup = True
+            rules.append(rule)
         self._rules = {rule.rule_id: rule for rule in rules}
+        if requires_cleanup:
+            self._persist()
 
     def _persist(self) -> None:
         payload = {

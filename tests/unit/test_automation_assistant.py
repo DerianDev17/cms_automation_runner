@@ -1,3 +1,8 @@
+import json
+
+import pytest
+from pydantic import ValidationError
+
 from runner_app.automation_assistant import build_automation_plan
 from runner_app.automation_learning import AutomationLearningStore
 from runner_app.automation_models import (
@@ -94,3 +99,84 @@ def test_rejected_feedback_deactivates_a_learned_rule(tmp_path):
     assert stats.active_rules == 0
     assert stats.approvals == 1
     assert stats.rejections == 1
+
+
+def test_learning_memory_redacts_numeric_test_data(tmp_path):
+    memory_path = tmp_path / "runtime" / "assistant.json"
+    store = AutomationLearningStore(memory_path)
+
+    store.record(
+        AutomationFeedbackRequest(
+            module_code="CM35",
+            description="Validar la tarjeta 4232160000000001",
+            action="assert",
+            selector="#resultado-final",
+            approved=True,
+            note="Cuenta revisada 1234567890",
+        )
+    )
+
+    persisted = memory_path.read_text(encoding="utf-8")
+    payload = json.loads(persisted)
+
+    assert "4232160000000001" not in persisted
+    assert "1234567890" not in persisted
+    assert payload["rules"][0]["description"] == "Validar la tarjeta {dato}"
+    assert payload["rules"][0]["note"] == "Cuenta revisada {dato}"
+
+
+def test_learning_feedback_rejects_selector_with_test_data():
+    with pytest.raises(ValidationError, match="datos de prueba"):
+        AutomationFeedbackRequest(
+            module_code="CM35",
+            description="Validar la tarjeta",
+            action="assert",
+            selector="text=4232160000000001",
+            approved=True,
+        )
+
+
+def test_loading_legacy_memory_removes_sensitive_values(tmp_path):
+    memory_path = tmp_path / "runtime" / "assistant.json"
+    memory_path.parent.mkdir(parents=True)
+    memory_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "rules": [
+                    {
+                        "rule_id": "safe-rule",
+                        "module_code": "CM35",
+                        "normalized_description": "validar tarjeta {dato}",
+                        "description": "Validar tarjeta 4232160000000001",
+                        "action": "assert",
+                        "selector": "#resultado-final",
+                        "approvals": 1,
+                        "rejections": 0,
+                        "note": "Cuenta 1234567890",
+                        "updated_at": "2026-08-22T10:00:00",
+                    },
+                    {
+                        "rule_id": "unsafe-rule",
+                        "module_code": "CM35",
+                        "normalized_description": "validar tarjeta",
+                        "description": "Selector dependiente de datos",
+                        "action": "assert",
+                        "selector": "text=4232160000000001",
+                        "approvals": 1,
+                        "rejections": 0,
+                        "note": "",
+                        "updated_at": "2026-08-22T10:00:00",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    store = AutomationLearningStore(memory_path)
+    persisted = memory_path.read_text(encoding="utf-8")
+
+    assert store.stats().total_rules == 1
+    assert "4232160000000001" not in persisted
+    assert "1234567890" not in persisted

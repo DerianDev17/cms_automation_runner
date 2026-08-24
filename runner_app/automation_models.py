@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 AutomationAction = Literal["fill", "click", "select", "navigate", "assert", "wait"]
 AutomationStepSource = Literal["deterministic", "catalog", "learned", "unknown"]
+SENSITIVE_NUMERIC_PATTERN = re.compile(r"\b\d{6,}\b")
 
 
 class AutomationPlanRequest(BaseModel):
@@ -70,6 +72,10 @@ class AutomationFeedbackRequest(BaseModel):
         normalized = value.strip()
         if not normalized:
             raise ValueError("El selector no puede estar vacío")
+        if SENSITIVE_NUMERIC_PATTERN.search(normalized):
+            raise ValueError(
+                "El selector no puede contener datos de prueba; usa un atributo estable"
+            )
         return normalized
 
 
