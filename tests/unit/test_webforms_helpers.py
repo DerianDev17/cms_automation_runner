@@ -132,9 +132,10 @@ class _FakeClickTarget:
 
 
 class _FakeSelectLocator:
-    def __init__(self, selector, options_by_selector):
+    def __init__(self, selector, options_by_selector, calls):
         self.selector = selector
         self.options_by_selector = options_by_selector
+        self.calls = calls
 
     def count(self):
         base_selector = self.selector.removesuffix(" option")
@@ -144,6 +145,9 @@ class _FakeSelectLocator:
         base_selector = self.selector.removesuffix(" option")
         return self.options_by_selector.get(base_selector, [])
 
+    def wait_for(self, state, timeout):
+        self.calls.append(("select_wait_for", self.selector, state, timeout))
+
 
 class _FakeSelectFrame:
     def __init__(self, options_by_selector, *, timeout=False):
@@ -152,7 +156,7 @@ class _FakeSelectFrame:
         self.calls = []
 
     def locator(self, selector):
-        return _FakeSelectLocator(selector, self.options_by_selector)
+        return _FakeSelectLocator(selector, self.options_by_selector, self.calls)
 
     def evaluate(self, script, args):
         self.calls.append(("evaluate", args))
@@ -268,8 +272,8 @@ def test_select_option_with_fallback_skips_missing_selects(capsys):
     assert "sin opciones" in capsys.readouterr().out
 
 
-def test_select_option_with_fallback_waits_after_network_timeout():
-    frame = _FakeSelectFrame({"#entity": ["Todas"]}, timeout=True)
+def test_select_option_with_fallback_waits_for_postback_without_fixed_delay():
+    frame = _FakeSelectFrame({"#entity": ["Todas"]})
     helper = BaseWebFormsPage(_FakePage())
 
     helper.select_option_with_fallback(
@@ -280,7 +284,9 @@ def test_select_option_with_fallback_waits_after_network_timeout():
         field_name="Entidad",
     )
 
-    assert ("wait_for_timeout", 3_000) in frame.calls
+    assert ("wait_for_load_state", "domcontentloaded", 10_000) in frame.calls
+    assert ("select_wait_for", "#entity", "visible", 10_000) in frame.calls
+    assert not any(call[0] == "wait_for_timeout" for call in frame.calls)
 
 
 def test_click_and_capture_popup_saves_report_and_returns_path(tmp_path, monkeypatch):

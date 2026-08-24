@@ -151,10 +151,8 @@ class BaseWebFormsPage:
             """,
             [selector, text],
         )
-        try:
-            frame.wait_for_load_state("networkidle", timeout=10_000)
-        except PWTimeout:
-            frame.wait_for_timeout(3_000)
+        frame.wait_for_load_state("domcontentloaded", timeout=10_000)
+        frame.locator(selector).wait_for(state="visible", timeout=10_000)
 
     def capture_evidence(self, module_code: str, label: str, *, full_page: bool = True) -> str:
         """Captura evidencia con nombre consistente por modulo."""
