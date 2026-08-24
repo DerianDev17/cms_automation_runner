@@ -48,6 +48,10 @@ estables en local y esta estación informa `ready`.
   edición; funciona con perfiles editables y de solo lectura sin cambiar costos.
 - Aprendizaje transaccional: una regla solo cambia en memoria después de
   confirmarse su persistencia; los fallos de almacenamiento se reportan.
+- Los casos E2E que cambian estado en el CMS se omiten por defecto y requieren
+  `CMS_ALLOW_MUTATIONS=1` más datos QA explícitos para ejecutarse.
+- Los reportes con resultados vacíos válidos conservan evidencia y no se
+  clasifican como fallos de automatización.
 
 ## Bloqueos de salida
 
@@ -79,6 +83,9 @@ estables en local y esta estación informa `ready`.
 | TECH-006 | Once instrucciones condicionales o externas y una captura se clasifican explícitamente; ya no caen en un clic genérico. |
 | TECH-007 | La espera de carga selecciona el primer control visible y evita timeouts cuando el DOM conserva controles ocultos. |
 | TECH-008 | CM35 distingue valores editables y de solo lectura; el smoke ya no confunde permisos limitados con una pantalla incompleta. |
+| TECH-009 | Los filtros WebForms dependientes usan `select_option` y respetan controles deshabilitados o de solo lectura; CM17, CM88, CM89, CM97, CMA4 y MD16 quedaron validados. |
+| TECH-010 | CM22 y CM46 aceptan estados vacíos comprobados; CM19, CM83, WS01 y CM06 distinguen falta de datos de una falla del bot. |
+| TECH-011 | Los módulos transaccionales están bloqueados por defecto y solo se habilitan mediante una autorización explícita por entorno. |
 
 ## Deuda pendiente
 
@@ -86,11 +93,14 @@ estables en local y esta estación informa `ready`.
 |---|---|---|---|
 | PROD-005 | P1 | `requirements.txt` usa rangos `>=`; una instalación futura puede cambiar sin revisión. | Generar y aprobar un lock reproducible con hashes. |
 | PROD-008 | P1 | HTTPS, certificados, acceso de red y logs centralizados todavía dependen de infraestructura externa. El runner ya rechaza cuerpos mayores a 12 MB. | Publicar detrás de un proxy TLS, aplicar allowlist/red privada y centralizar logs. Mantener un límite externo igual o menor al interno. |
+| TECH-012 | P1 | Persisten importaciones mixtas (`utils`/`pages` y `cms_automation.utils`/`cms_automation.pages`) en 54 archivos. Esto puede duplicar tipos de excepción, como se comprobó en CM06. | Migrar por módulo a importaciones canónicas, con una prueba que confirme identidad de excepciones y la suite unitaria completa por cada lote. |
+| QA-001 | P1 | No hay tarjetas ni cuentas QA en los archivos runtime y WS01 no ofrece una red de origen. Seis consultas y los flujos transaccionales no pueden validarse de extremo a extremo. | Proporcionar entidades QA descartables y su procedimiento de limpieza antes de habilitar mutaciones. |
+| QA-002 | P1 | El CMS rechazó intermitentemente la misma cuenta durante dos lotes largos, aunque los casos aislados posteriores iniciaron sesión correctamente. | Correlacionar los intentos con logs del CMS y definir una política de reintento que considere el bloqueo de cuenta antes de automatizarla. |
 | PROD-009 | P2 | No hay política externa de respaldo de evidencias ni métricas/alertas. | Definir backup, cuota de disco, alertas por readiness/errores y tiempo de retención empresarial. |
 
 ## Evidencia de verificación local
 
-- `pytest tests/unit`: **193 aprobadas**.
+- `pytest tests/unit`: **207 aprobadas**.
 - Descubrimiento seguro: **239 casos encontrados** sin ejecutar el CMS.
 - `npm run lint`: aprobado.
 - `npm run build`: aprobado.
@@ -104,6 +114,14 @@ estables en local y esta estación informa `ready`.
   su selector y 0 errores de consola.
 - Smoke real CM35: **1 aprobado en 7.85 s**, sin guardar ni modificar valores;
   evidencia en `evidencias/20260824_100626/CM35`.
+- Lote de solo lectura: **15 casos aprobados y 6 omitidos por falta de datos QA**.
+  El lote consolidado está en `evidencias/20260824_152515/READ_ONLY_FINAL` y
+  la confirmación aislada de CM85 en `evidencias/20260824_153408/CM85`.
+- Protección transaccional: **15 casos bloqueados antes de autenticarse**;
+  evidencia en `evidencias/20260824_154000/TRANSACTION_GUARD`.
+- CM06 aislado: autenticación y navegación correctas; caso omitido de forma
+  controlada por ausencia de `TEST_CARDS`, con evidencia en
+  `evidencias/20260824_154500/CM06`.
 
 ## Criterio de GO
 
