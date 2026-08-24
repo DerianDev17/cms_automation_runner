@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from cms_automation.runner_app import step_executor
 from cms_automation.runner_app.execution_models import (
     CredentialsRequest,
     ExecuteStepsRequest,
@@ -32,6 +33,11 @@ class FakeProcess:
     def terminate(self) -> None:
         self.was_terminated = True
         self.returncode = -15
+
+
+@pytest.fixture(autouse=True)
+def isolated_step_evidence_root(monkeypatch, tmp_path):
+    monkeypatch.setattr(step_executor, "EVIDENCE_ROOT", tmp_path / "evidencias")
 
 
 def test_step_executor_rejects_failed_step_even_if_script_reports_complete(monkeypatch):
@@ -139,6 +145,42 @@ def test_step_executor_uses_a_unique_temporary_script_per_execution(monkeypatch,
     assert all(not path.exists() for path in script_paths)
 
 
+def test_step_executor_isolates_and_registers_evidence_per_run(monkeypatch):
+    evidence_directories: list[Path] = []
+
+    def fake_popen(*args, **kwargs):
+        evidence_directory = Path(kwargs["env"]["CMS_RUNNER_EVIDENCE_DIR"])
+        evidence_directory.mkdir(parents=True)
+        evidence_directories.append(evidence_directory)
+        return FakeProcess(
+            returncode=0,
+            stdout='{"status": "COMPLETO", "results": [{"step": 1, "action": "click", "status": "ok"}]}',
+        )
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+
+    first = execute_steps_via_pytest(
+        [{"action": "click", "selector": "#btn"}], "CM35", {}
+    )
+    second = execute_steps_via_pytest(
+        [{"action": "click", "selector": "#btn"}], "CM35", {}
+    )
+
+    assert evidence_directories[0] != evidence_directories[1]
+    assert all(path.name == "CM35" for path in evidence_directories)
+    assert first["run_id"] == evidence_directories[0].parent.name
+    assert second["run_id"] == evidence_directories[1].parent.name
+    for result, evidence_directory in zip(
+        (first, second), evidence_directories, strict=True
+    ):
+        summary = json.loads(
+            (evidence_directory.parent / "summary.json").read_text(encoding="utf-8")
+        )
+        assert result["evidence_path"] == str(evidence_directory)
+        assert summary["results"][0]["run_id"] == result["run_id"]
+        assert summary["results"][0]["module_code"] == "CM35"
+
+
 def test_step_executor_terminates_process_after_timeout(monkeypatch, tmp_path):
     class TimeoutProcess(FakeProcess):
         def communicate(self, timeout: int | None = None) -> tuple[str, str]:
@@ -152,7 +194,10 @@ def test_step_executor_terminates_process_after_timeout(monkeypatch, tmp_path):
 
     result = execute_steps_via_pytest([{"action": "click"}], "CM35", {})
 
-    assert result == {"status": "TIMEOUT", "results": []}
+    assert result["status"] == "TIMEOUT"
+    assert result["results"] == []
+    assert result["run_id"]
+    assert Path(result["evidence_path"]).parent.name == result["run_id"]
     assert process.was_terminated is True
 
 

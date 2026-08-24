@@ -163,6 +163,8 @@ export interface StepExecutionItem {
 
 export interface StepExecutionResponse {
   status: string;
+  run_id?: string;
+  evidence_path?: string;
   results: StepExecutionItem[];
   stdout?: string;
   stderr?: string;

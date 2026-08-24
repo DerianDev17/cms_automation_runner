@@ -3,19 +3,28 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
+from .execution_history import ExecutionHistoryItem, ExecutionHistoryStore
+from .execution_settings import ExecutionSettings
 from .paths import EVIDENCE_ROOT, PROJECT_ROOT
 from .process_control import process_group_options, terminate_process_tree
-from .execution_runner import collect_sensitive_values, mask_sensitive_text
+from .execution_runner import (
+    collect_sensitive_values,
+    mask_sensitive_text,
+    new_run_id,
+)
 
 
 STEP_EXECUTION_TIMEOUT_SECONDS = 300
+logger = logging.getLogger(__name__)
 
 
 def execute_steps_via_pytest(
@@ -31,10 +40,13 @@ def execute_steps_via_pytest(
     if not steps:
         return {"status": "NO_STEPS", "results": []}
 
+    run_id = new_run_id()
     script_content = _generate_playwright_script(steps, module_code)
     tmpdir = Path(tempfile.gettempdir()) / "cms_steps"
     tmpdir.mkdir(parents=True, exist_ok=True)
     safe_module = "".join(char for char in module_code.lower() if char.isalnum() or char in "-_")
+    normalized_module = safe_module.upper() or "STEPS"
+    evidence_directory = EVIDENCE_ROOT / run_id / normalized_module
     script_path = tmpdir / f"run_{safe_module or 'module'}_{os.getpid()}_{uuid4().hex}.py"
     script_path.write_text(script_content, encoding="utf-8")
 
@@ -50,7 +62,7 @@ def execute_steps_via_pytest(
         or os.getenv("CMS_BASE_URL")
         or "https://atmfrontqa2.coonecta.com.ec/ExtremeWebTs"
     )
-    env["CMS_RUNNER_EVIDENCE_DIR"] = str(EVIDENCE_ROOT)
+    env["CMS_RUNNER_EVIDENCE_DIR"] = str(evidence_directory)
 
     if test_data:
         if test_data.get("cards"):
@@ -85,7 +97,15 @@ def execute_steps_via_pytest(
         except subprocess.TimeoutExpired:
             terminate_process_tree(process)
             process.communicate()
-            return {"status": "TIMEOUT", "results": []}
+            return _finalize_step_execution(
+                {"status": "TIMEOUT", "results": []},
+                run_id=run_id,
+                module_code=normalized_module,
+                evidence_directory=evidence_directory,
+                returncode=(
+                    process.returncode if process.returncode is not None else -1
+                ),
+            )
 
         try:
             parsed = json.loads(stdout.strip().split("\n")[-1])
@@ -95,19 +115,77 @@ def execute_steps_via_pytest(
                 normalized["stderr"] = _mask_output(
                     stderr[-2000:], sensitive_values
                 )
-            return _mask_sensitive_values(normalized, sensitive_values)
+            masked = _mask_sensitive_values(normalized, sensitive_values)
+            safe_result = (
+                masked
+                if isinstance(masked, dict)
+                else {"status": "SCRIPT_ERROR", "results": []}
+            )
+            return _finalize_step_execution(
+                safe_result,
+                run_id=run_id,
+                module_code=normalized_module,
+                evidence_directory=evidence_directory,
+                returncode=(
+                    process.returncode if process.returncode is not None else -1
+                ),
+            )
         except (json.JSONDecodeError, IndexError):
-            return {
-                "status": "SCRIPT_ERROR",
-                "stdout": _mask_output(stdout[-2000:], sensitive_values),
-                "stderr": _mask_output(stderr[-2000:], sensitive_values),
-                "results": [],
-            }
+            return _finalize_step_execution(
+                {
+                    "status": "SCRIPT_ERROR",
+                    "stdout": _mask_output(stdout[-2000:], sensitive_values),
+                    "stderr": _mask_output(stderr[-2000:], sensitive_values),
+                    "results": [],
+                },
+                run_id=run_id,
+                module_code=normalized_module,
+                evidence_directory=evidence_directory,
+                returncode=(
+                    process.returncode if process.returncode is not None else -1
+                ),
+            )
     finally:
         try:
             script_path.unlink(missing_ok=True)
         except Exception:
             pass
+
+
+def _finalize_step_execution(
+    result: dict,
+    *,
+    run_id: str,
+    module_code: str,
+    evidence_directory: Path,
+    returncode: int,
+) -> dict:
+    finalized = dict(result)
+    finalized["run_id"] = run_id
+    finalized["evidence_path"] = str(evidence_directory)
+    try:
+        settings = ExecutionSettings.from_environment()
+        history_store = ExecutionHistoryStore(
+            evidence_root=EVIDENCE_ROOT,
+            max_runs=settings.max_evidence_runs,
+        )
+        history_store.record(
+            ExecutionHistoryItem(
+                run_id=run_id,
+                module_code=module_code,
+                status=str(finalized.get("status", "SCRIPT_ERROR")),
+                returncode=returncode,
+                evidence_path=str(evidence_directory),
+                timestamp=datetime.now().isoformat(),
+                case_id="automation-assistant",
+            )
+        )
+    except OSError:
+        logger.exception(
+            "No se pudo registrar la evidencia del asistente %s",
+            run_id,
+        )
+    return finalized
 
 
 def _normalize_step_execution_result(
