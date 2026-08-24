@@ -61,7 +61,12 @@ class BaseWebFormsPage:
         if frame is None:
             raise RuntimeError(f"No se pudo obtener el frame de {module_code}")
         if ready_selector:
-            frame.wait_for_selector(ready_selector, timeout=timeout)
+            (
+                frame.locator(ready_selector)
+                .filter(visible=True)
+                .first
+                .wait_for(state="visible", timeout=timeout)
+            )
         return frame
 
     def click_submit(

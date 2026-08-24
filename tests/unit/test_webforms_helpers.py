@@ -20,6 +20,15 @@ class _FakeLocator:
     def wait_for(self, state, timeout):
         self.calls.append(("wait_for", self.selector, state, timeout))
 
+    def filter(self, *, visible):
+        self.calls.append(("filter", self.selector, visible))
+        return self
+
+    @property
+    def first(self):
+        self.calls.append(("first", self.selector))
+        return self
+
     def count(self):
         return 0
 
@@ -178,7 +187,27 @@ def test_get_module_frame_waits_for_iframe_and_ready_selector():
 
     assert frame is page.frame
     assert ("page_wait_for_selector", "iframe[name='iframe_WS02']", 30_000) in page.calls
-    assert ("frame_wait_for_selector", "#ctl00_maincontent_BtnConsultar", 30_000) in page.calls
+    assert ("filter", "#ctl00_maincontent_BtnConsultar", True) in page.calls
+    assert ("first", "#ctl00_maincontent_BtnConsultar") in page.calls
+    assert (
+        "wait_for",
+        "#ctl00_maincontent_BtnConsultar",
+        "visible",
+        30_000,
+    ) in page.calls
+
+
+def test_get_module_frame_filters_visible_controls_before_choosing_first():
+    page = _FakePage()
+    helper = BaseWebFormsPage(page)
+    selector = "select, input[type='text'], input[type='number']"
+
+    helper.get_module_frame("CM35", selector)
+
+    filter_index = page.calls.index(("filter", selector, True))
+    first_index = page.calls.index(("first", selector))
+    wait_index = page.calls.index(("wait_for", selector, "visible", 30_000))
+    assert filter_index < first_index < wait_index
 
 
 def test_load_card_from_runtime_returns_first_available_card(monkeypatch, tmp_path):
