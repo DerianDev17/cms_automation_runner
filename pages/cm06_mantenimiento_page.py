@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from playwright.sync_api import Page
 
-from pages.base_webforms_page import BaseWebFormsPage
-from utils.exceptions import ElementNotFoundError
-from utils.test_data import DataUnavailable
+from cms_automation.pages.base_webforms_page import BaseWebFormsPage
+from cms_automation.utils.exceptions import ElementNotFoundError
+from cms_automation.utils.test_data import DataUnavailable
 
 
 class CM06MantenimientoPage(BaseWebFormsPage):
