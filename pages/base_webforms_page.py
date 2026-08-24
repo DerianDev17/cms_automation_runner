@@ -199,25 +199,16 @@ class BaseWebFormsPage:
 
         popup = popup_info.value
         try:
-            popup.wait_for_load_state("load")
-        except Exception:
-            pass
-        try:
-            popup.wait_for_timeout(1_000)
-        except Exception:
-            pass
-
-        path = self.capture_page_evidence(popup, module_code, label)
-
-        if close_popup:
+            popup.wait_for_load_state("load", timeout=timeout)
+            popup.locator("body").wait_for(state="visible", timeout=timeout)
+            return self.capture_page_evidence(popup, module_code, label)
+        finally:
+            if close_popup:
+                try:
+                    popup.close()
+                except Exception:
+                    pass
             try:
-                popup.close()
+                self.page.bring_to_front()
             except Exception:
                 pass
-
-        try:
-            self.page.bring_to_front()
-        except Exception:
-            pass
-
-        return path

@@ -58,11 +58,18 @@ class _FakePage:
 
 
 class _FakePopup:
-    def __init__(self, calls):
+    def __init__(self, calls, *, load_timeout=False):
         self.calls = calls
+        self.load_timeout = load_timeout
 
-    def wait_for_load_state(self, state):
-        self.calls.append(("popup_wait_for_load_state", state))
+    def wait_for_load_state(self, state, timeout):
+        self.calls.append(("popup_wait_for_load_state", state, timeout))
+        if self.load_timeout:
+            raise PWTimeout("popup no cargado")
+
+    def locator(self, selector):
+        self.calls.append(("popup_locator", selector))
+        return _FakeLocator(selector, self.calls)
 
     def wait_for_timeout(self, timeout):
         self.calls.append(("popup_wait_for_timeout", timeout))
@@ -81,10 +88,10 @@ class _PopupInfo:
 
 
 class _ExpectPopup:
-    def __init__(self, calls, *, raise_timeout=False):
+    def __init__(self, calls, *, raise_timeout=False, popup_load_timeout=False):
         self.calls = calls
         self.raise_timeout = raise_timeout
-        self.popup = _FakePopup(calls)
+        self.popup = _FakePopup(calls, load_timeout=popup_load_timeout)
         self.info = _PopupInfo(self.popup)
 
     def __enter__(self):
@@ -99,13 +106,18 @@ class _ExpectPopup:
 
 
 class _FakePageWithPopup(_FakePage):
-    def __init__(self, *, raise_timeout=False):
+    def __init__(self, *, raise_timeout=False, popup_load_timeout=False):
         super().__init__()
         self.raise_timeout = raise_timeout
+        self.popup_load_timeout = popup_load_timeout
 
     def expect_popup(self, timeout):
         self.calls.append(("expect_popup", timeout))
-        return _ExpectPopup(self.calls, raise_timeout=self.raise_timeout)
+        return _ExpectPopup(
+            self.calls,
+            raise_timeout=self.raise_timeout,
+            popup_load_timeout=self.popup_load_timeout,
+        )
 
     def bring_to_front(self):
         self.calls.append(("bring_to_front",))
@@ -287,7 +299,10 @@ def test_click_and_capture_popup_saves_report_and_returns_path(tmp_path, monkeyp
     assert "cm07_reporte_" in path
     assert ("expect_popup", 123) in page.calls
     assert ("target_click",) in page.calls
-    assert ("popup_wait_for_load_state", "load") in page.calls
+    assert ("popup_wait_for_load_state", "load", 123) in page.calls
+    assert ("popup_locator", "body") in page.calls
+    assert ("wait_for", "body", "visible", 123) in page.calls
+    assert not any(call[0] == "popup_wait_for_timeout" for call in page.calls)
     assert ("popup_close",) in page.calls
     assert ("bring_to_front",) in page.calls
 
@@ -307,3 +322,21 @@ def test_click_and_capture_popup_can_be_optional(tmp_path, monkeypatch):
 
     assert path is None
     assert ("target_click",) in page.calls
+
+
+def test_click_and_capture_popup_reports_load_timeout_and_restores_page(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    page = _FakePageWithPopup(popup_load_timeout=True)
+    helper = BaseWebFormsPage(page)
+
+    with pytest.raises(PWTimeout, match="popup no cargado"):
+        helper.click_and_capture_popup(
+            _FakeClickTarget(page.calls),
+            "CM03",
+            "reporte",
+            timeout=123,
+        )
+
+    assert not any(call[0] == "popup_screenshot" for call in page.calls)
+    assert ("popup_close",) in page.calls
+    assert ("bring_to_front",) in page.calls
