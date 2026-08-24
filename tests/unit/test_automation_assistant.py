@@ -1,10 +1,16 @@
 import json
+from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
+from runner_app.api.assistant import record_automation_feedback
 from runner_app.automation_assistant import build_automation_plan
-from runner_app.automation_learning import AutomationLearningStore
+from runner_app.automation_learning import (
+    AutomationLearningPersistenceError,
+    AutomationLearningStore,
+)
 from runner_app.automation_models import (
     AutomationFeedbackRequest,
     AutomationPlanRequest,
@@ -180,3 +186,52 @@ def test_loading_legacy_memory_removes_sensitive_values(tmp_path):
     assert store.stats().total_rules == 1
     assert "4232160000000001" not in persisted
     assert "1234567890" not in persisted
+
+
+def test_learning_write_failure_keeps_previous_rule_state(monkeypatch, tmp_path):
+    memory_path = tmp_path / "runtime" / "assistant.json"
+    store = AutomationLearningStore(memory_path)
+    feedback = AutomationFeedbackRequest(
+        module_code="CM35",
+        description="Validar resumen de costos",
+        action="assert",
+        selector="#resumen-costos",
+        approved=True,
+    )
+    store.record(feedback)
+
+    def fail_replace(self, target):
+        raise OSError("disco lleno")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+
+    with pytest.raises(AutomationLearningPersistenceError):
+        store.record(feedback.model_copy(update={"approved": False}))
+
+    stats = store.stats()
+    assert stats.approvals == 1
+    assert stats.rejections == 0
+    assert stats.active_rules == 1
+    assert not memory_path.with_suffix(".json.tmp").exists()
+
+
+def test_learning_api_reports_storage_failure_as_unavailable(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+    feedback = AutomationFeedbackRequest(
+        module_code="CM35",
+        description="Validar resumen de costos",
+        action="assert",
+        selector="#resumen-costos",
+        approved=True,
+    )
+
+    def fail_record(_feedback):
+        raise AutomationLearningPersistenceError("disco no disponible")
+
+    monkeypatch.setattr(store, "record", fail_record)
+
+    with pytest.raises(HTTPException) as exc_info:
+        record_automation_feedback(feedback, store)
+
+    assert exc_info.value.status_code == 503
+    assert "guardar" in str(exc_info.value.detail).lower()

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from ..automation_assistant import build_automation_plan
-from ..automation_learning import AutomationLearningStore
+from ..automation_learning import (
+    AutomationLearningPersistenceError,
+    AutomationLearningStore,
+)
 from ..automation_models import (
     AutomationFeedbackRequest,
     AutomationFeedbackResponse,
@@ -39,7 +42,13 @@ def record_automation_feedback(
     body: AutomationFeedbackRequest,
     store: Annotated[AutomationLearningStore, Depends(get_assistant_store)],
 ) -> AutomationFeedbackResponse:
-    return store.record(body)
+    try:
+        return store.record(body)
+    except AutomationLearningPersistenceError as error:
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo guardar el aprendizaje; intenta nuevamente",
+        ) from error
 
 
 @router.get("/stats", response_model=AutomationLearningStats)

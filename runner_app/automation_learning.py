@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 NON_WORD_PATTERN = re.compile(r"[^a-z0-9_{}]+")
 
 
+class AutomationLearningPersistenceError(RuntimeError):
+    """La memoria no pudo confirmar una actualización en almacenamiento."""
+
+
 def normalize_learning_description(description: str) -> str:
     decomposed = unicodedata.normalize("NFKD", description.strip().lower())
     without_accents = "".join(
@@ -72,7 +76,7 @@ class AutomationLearningStore:
         with self._lock:
             current = self._rules.get(rule_id)
             if current is None or current.selector != feedback.selector:
-                current = LearnedAutomationRule(
+                candidate = LearnedAutomationRule(
                     rule_id=rule_id,
                     module_code=feedback.module_code,
                     normalized_description=normalized,
@@ -81,20 +85,24 @@ class AutomationLearningStore:
                     selector=feedback.selector,
                     updated_at=datetime.now().isoformat(),
                 )
-            current.approvals += int(feedback.approved)
-            current.rejections += int(not feedback.approved)
-            current.note = redact_learning_text(feedback.note)
-            current.updated_at = datetime.now().isoformat()
-            self._rules[rule_id] = current
-            self._persist()
+            else:
+                candidate = current.model_copy(deep=True)
+            candidate.approvals += int(feedback.approved)
+            candidate.rejections += int(not feedback.approved)
+            candidate.note = redact_learning_text(feedback.note)
+            candidate.updated_at = datetime.now().isoformat()
+            updated_rules = dict(self._rules)
+            updated_rules[rule_id] = candidate
+            self._persist(updated_rules)
+            self._rules = updated_rules
             return AutomationFeedbackResponse(
                 rule_id=rule_id,
-                approvals=current.approvals,
-                rejections=current.rejections,
-                active=current.is_active,
+                approvals=candidate.approvals,
+                rejections=candidate.rejections,
+                active=candidate.is_active,
                 message=(
                     "Selector aprobado y disponible para nuevos planes"
-                    if current.is_active
+                    if candidate.is_active
                     else "Selector registrado como no confiable"
                 ),
             )
@@ -146,14 +154,25 @@ class AutomationLearningStore:
             rules.append(rule)
         self._rules = {rule.rule_id: rule for rule in rules}
         if requires_cleanup:
-            self._persist()
+            try:
+                self._persist()
+            except AutomationLearningPersistenceError:
+                logger.warning(
+                    "La memoria se limpió en proceso, pero no pudo actualizarse en disco"
+                )
 
-    def _persist(self) -> None:
+    def _persist(
+        self,
+        rules: dict[str, LearnedAutomationRule] | None = None,
+    ) -> None:
+        persisted_rules = self._rules if rules is None else rules
         payload = {
             "version": 1,
             "rules": [
                 rule.model_dump(mode="json")
-                for rule in sorted(self._rules.values(), key=lambda item: item.rule_id)
+                for rule in sorted(
+                    persisted_rules.values(), key=lambda item: item.rule_id
+                )
             ],
         }
         temporary_path = self.path.with_suffix(f"{self.path.suffix}.tmp")
@@ -164,6 +183,15 @@ class AutomationLearningStore:
                 encoding="utf-8",
             )
             temporary_path.replace(self.path)
-        except OSError:
+        except OSError as error:
             logger.exception("No se pudo guardar la memoria de automatización")
-            temporary_path.unlink(missing_ok=True)
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning(
+                    "No se pudo retirar el archivo temporal de aprendizaje",
+                    exc_info=True,
+                )
+            raise AutomationLearningPersistenceError(
+                "No se pudo confirmar la memoria de automatización"
+            ) from error
