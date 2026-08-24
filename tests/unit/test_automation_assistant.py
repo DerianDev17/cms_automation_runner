@@ -107,6 +107,138 @@ def test_rejected_feedback_deactivates_a_learned_rule(tmp_path):
     assert stats.rejections == 1
 
 
+def test_learning_reuses_selector_for_equivalent_wording_in_same_module(tmp_path):
+    store = _store(tmp_path)
+    store.record(
+        AutomationFeedbackRequest(
+            module_code="CM14",
+            description="Hacer clic en Guardar configuración",
+            action="click",
+            selector="#guardar-configuracion",
+            approved=True,
+        )
+    )
+
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM14",
+            description="Presionar el botón Guardar configuracion",
+        ),
+        store,
+    )
+
+    assert plan.ready_to_execute is True
+    assert plan.steps[0].selector == "#guardar-configuracion"
+    assert plan.steps[0].source == "learned"
+
+
+def test_learning_generalizes_to_another_module_after_qa_consensus(tmp_path):
+    store = _store(tmp_path)
+    first_feedback = AutomationFeedbackRequest(
+        module_code="CM14",
+        description="Hacer clic en Guardar configuración",
+        action="click",
+        selector="#guardar-configuracion",
+        approved=True,
+    )
+    store.record(first_feedback)
+
+    before_consensus = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM85",
+            description="Oprimir Guardar configuración",
+        ),
+        store,
+    )
+    store.record(
+        first_feedback.model_copy(
+            update={
+                "module_code": "CM60",
+                "description": "Presionar el botón Guardar configuracion",
+            }
+        )
+    )
+
+    after_consensus = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM85",
+            description="Oprimir Guardar configuración",
+        ),
+        store,
+    )
+
+    assert before_consensus.ready_to_execute is False
+    assert before_consensus.steps[0].source == "unknown"
+    assert after_consensus.ready_to_execute is True
+    assert after_consensus.steps[0].selector == "#guardar-configuracion"
+    assert after_consensus.steps[0].source == "learned"
+
+
+def test_learning_does_not_generalize_conflicting_module_selectors(tmp_path):
+    store = _store(tmp_path)
+    for module_code, selector in (("CM14", "#guardar-a"), ("CM60", "#guardar-b")):
+        store.record(
+            AutomationFeedbackRequest(
+                module_code=module_code,
+                description="Presionar Guardar configuración",
+                action="click",
+                selector=selector,
+                approved=True,
+            )
+        )
+
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM85",
+            description="Hacer clic en Guardar configuracion",
+        ),
+        store,
+    )
+
+    assert plan.ready_to_execute is False
+    assert plan.steps[0].selector is None
+    assert plan.steps[0].source == "unknown"
+
+
+def test_learning_keeps_legacy_rules_reusable_after_normalization_change(tmp_path):
+    memory_path = tmp_path / "runtime" / "assistant.json"
+    memory_path.parent.mkdir(parents=True)
+    memory_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "rules": [
+                    {
+                        "rule_id": "legacy-description-id",
+                        "module_code": "CM14",
+                        "normalized_description": "hacer clic en guardar configuracion",
+                        "description": "Hacer clic en Guardar configuración",
+                        "action": "click",
+                        "selector": "#guardar-configuracion",
+                        "approvals": 1,
+                        "rejections": 0,
+                        "note": "",
+                        "updated_at": "2026-08-22T10:00:00",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM14",
+            description="Presionar Guardar configuracion",
+        ),
+        AutomationLearningStore(memory_path),
+    )
+
+    assert plan.ready_to_execute is True
+    assert plan.steps[0].selector == "#guardar-configuracion"
+    assert plan.steps[0].source == "learned"
+
+
 def test_learning_memory_redacts_numeric_test_data(tmp_path):
     memory_path = tmp_path / "runtime" / "assistant.json"
     store = AutomationLearningStore(memory_path)

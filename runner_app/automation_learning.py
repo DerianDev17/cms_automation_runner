@@ -23,6 +23,16 @@ from .automation_models import (
 
 logger = logging.getLogger(__name__)
 NON_WORD_PATTERN = re.compile(r"[^a-z0-9_{}]+")
+INSTRUCTION_NOISE_PATTERN = re.compile(
+    r"\b(?:"
+    r"hacer|dar|clic|click|presionar|oprimir|pulsar|"
+    r"validar|verificar|confirmar|comprobar|asegurar|constatar|"
+    r"seleccionar|elegir|escoger|ingresar|digitar|escribir|poner|"
+    r"introducir|llenar|colocar|teclear|"
+    r"boton|campo|opcion|que|se|muestre|mostrar|aparezca|"
+    r"el|la|los|las|un|una|en|al|del"
+    r")\b"
+)
 
 
 class AutomationLearningPersistenceError(RuntimeError):
@@ -35,7 +45,8 @@ def normalize_learning_description(description: str) -> str:
         character for character in decomposed if not unicodedata.combining(character)
     )
     without_data = redact_learning_text(without_accents)
-    return " ".join(NON_WORD_PATTERN.sub(" ", without_data).split())
+    without_instruction_noise = INSTRUCTION_NOISE_PATTERN.sub(" ", without_data)
+    return " ".join(NON_WORD_PATTERN.sub(" ", without_instruction_noise).split())
 
 
 def redact_learning_text(value: str) -> str:
@@ -62,10 +73,56 @@ class AutomationLearningStore:
         description: str,
     ) -> LearnedAutomationRule | None:
         normalized = normalize_learning_description(description)
-        rule_id = _rule_id(module_code.upper(), action, normalized)
+        normalized_module = module_code.upper()
+        rule_id = _rule_id(normalized_module, action, normalized)
         with self._lock:
             rule = self._rules.get(rule_id)
-            return rule.model_copy(deep=True) if rule and rule.is_active else None
+            if rule:
+                return rule.model_copy(deep=True) if rule.is_active else None
+
+            equivalent_rules = [
+                candidate
+                for candidate in self._rules.values()
+                if candidate.action == action
+                and normalize_learning_description(candidate.description) == normalized
+            ]
+            local_rules = [
+                candidate
+                for candidate in equivalent_rules
+                if candidate.module_code == normalized_module
+            ]
+            if local_rules:
+                return self._consensus_rule(local_rules, minimum_modules=1)
+
+            return self._consensus_rule(equivalent_rules, minimum_modules=2)
+
+    @staticmethod
+    def _consensus_rule(
+        rules: list[LearnedAutomationRule],
+        *,
+        minimum_modules: int,
+    ) -> LearnedAutomationRule | None:
+        active_rules = [rule for rule in rules if rule.is_active]
+        modules = {rule.module_code for rule in active_rules}
+        selectors = {rule.selector for rule in active_rules}
+        if len(modules) < minimum_modules or len(selectors) != 1:
+            return None
+
+        strongest = max(
+            active_rules,
+            key=lambda rule: (
+                rule.approvals - rule.rejections,
+                rule.approvals,
+                rule.updated_at,
+            ),
+        )
+        return strongest.model_copy(
+            deep=True,
+            update={
+                "approvals": sum(rule.approvals for rule in active_rules),
+                "rejections": sum(rule.rejections for rule in active_rules),
+            },
+        )
 
     def record(
         self,
