@@ -29,6 +29,10 @@ informa `ready`.
 - Asistente supervisado: genera planes, bloquea ambigüedades, rechaza pasos
   incompletos antes de abrir Chromium y retira datos numéricos sensibles de su
   memoria aprobada.
+- Evidencia del asistente aislada por ejecución, visible en el historial y
+  sometida a la retención configurada.
+- Aprendizaje transaccional: una regla solo cambia en memoria después de
+  confirmarse su persistencia; los fallos de almacenamiento se reportan.
 
 ## Bloqueos de salida
 
@@ -45,6 +49,8 @@ informa `ready`.
 | PROD-002 | Dependencias actualizadas; `npm audit` informa cero vulnerabilidades. |
 | PROD-006 | CI versionado y smoke CM35 manual protegido disponibles en GitHub Actions. |
 | PROD-007 | Estado de trabajos persistido; las ejecuciones interrumpidas se recuperan como fallidas al reiniciar. |
+| PROD-010 | Las capturas del asistente usan una carpeta única por ejecución, se registran y respetan `CMS_RUNNER_MAX_EVIDENCE_RUNS`. |
+| PROD-011 | La memoria aprendida conserva el último estado confirmado si falla el disco y la API responde 503. |
 
 ## Deuda pendiente
 
@@ -56,8 +62,8 @@ informa `ready`.
 
 ## Evidencia de verificación local
 
-- `pytest tests/unit`: **152 aprobadas**.
-- Descubrimiento seguro: **200 casos encontrados** sin ejecutar el CMS.
+- `pytest tests/unit`: **155 aprobadas**.
+- Descubrimiento seguro: **203 casos encontrados** sin ejecutar el CMS.
 - `npm run lint`: aprobado.
 - `npm run build`: aprobado.
 - `npm audit`: **0 vulnerabilidades**.

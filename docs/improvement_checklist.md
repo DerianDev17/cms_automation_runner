@@ -6,7 +6,9 @@ Esta lista agrupa iniciativas que pueden planificarse para aumentar la robustez 
 
 - [x] Configurar un pipeline de integración continua que ejecute pruebas unitarias, descubrimiento de casos, auditoría, lint y build en cada cambio a `main`.
 - [x] Publicar el reporte unitario HTML y el panel compilado como artefactos del pipeline.
-- [ ] Automatizar la limpieza periódica de `artefacts/`, `videos/` y `reports/` para evitar que crezcan sin control.
+- [ ] Completar la limpieza periódica de `artefacts/`, `videos/` y `reports/`.
+  Las evidencias del runner y del asistente ya tienen retención automática;
+  aún falta cubrir las carpetas heredadas externas a `evidencias/`.
 - [ ] Documentar un procedimiento de restauración de dependencias cuando se actualicen versiones de Playwright o Python.
 
 ## Cobertura funcional
