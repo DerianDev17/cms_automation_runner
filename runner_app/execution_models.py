@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .execution_history import ExecutionHistoryItem
 
 
+SELECTOR_ACTIONS = {"fill", "click", "select", "assert"}
+VALUE_ACTIONS = {"fill", "select"}
+
+
 class CredentialsRequest(BaseModel):
     username: str = Field(default="", max_length=512)
     password: str = Field(default="", max_length=512)
@@ -65,7 +69,11 @@ class ParsedStepRequest(BaseModel):
     description: str = Field(default="", max_length=1_000)
 
     @model_validator(mode="after")
-    def validate_explicit_wait(self) -> "ParsedStepRequest":
+    def validate_action_requirements(self) -> "ParsedStepRequest":
+        if self.action in SELECTOR_ACTIONS and not (self.selector or "").strip():
+            raise ValueError(f"La acción {self.action} requiere un selector obligatorio")
+        if self.action in VALUE_ACTIONS and not (self.value or "").strip():
+            raise ValueError(f"La acción {self.action} requiere un valor obligatorio")
         if self.action != "wait":
             return self
         try:

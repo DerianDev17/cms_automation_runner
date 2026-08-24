@@ -170,6 +170,32 @@ def test_step_request_rejects_unsafe_wait_and_base_url():
         CredentialsRequest(base_url="file:///sensitive/path")
 
 
+@pytest.mark.parametrize(
+    ("step", "expected_error"),
+    [
+        ({"action": "click"}, "selector obligatorio"),
+        ({"action": "assert", "selector": "   "}, "selector obligatorio"),
+        (
+            {"action": "fill", "selector": "#tarjeta"},
+            "valor obligatorio",
+        ),
+        (
+            {"action": "select", "selector": "#estado", "value": "   "},
+            "valor obligatorio",
+        ),
+    ],
+)
+def test_step_request_rejects_incomplete_browser_actions(step, expected_error):
+    with pytest.raises(ValidationError, match=expected_error):
+        ExecuteStepsRequest(
+            steps=[step],
+            module_code="CM35",
+            credentials=CredentialsRequest(
+                username="qa-user", password="qa-password", office="0001"
+            ),
+        )
+
+
 def test_execution_requests_require_explicit_credentials():
     with pytest.raises(ValidationError, match="Credenciales obligatorias"):
         ExecuteStepsRequest(
