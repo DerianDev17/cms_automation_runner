@@ -236,9 +236,10 @@ def _normalize_step_result(item: object, expected_step: dict | None = None) -> d
 
     expected_action = str((expected_step or {}).get("action", action)).lower()
     expected_selector = (expected_step or {}).get("selector")
-    if expected_action == "assert" and not expected_selector:
+    expected_target = (expected_step or {}).get("target")
+    if expected_action == "assert" and not (expected_selector or expected_target):
         result["status"] = "failed"
-        result["reason"] = "selector de validacion requerido"
+        result["reason"] = "selector u objetivo de validacion requerido"
         return result
 
     if action == "assert" and status == "ok" and reason == "validacion manual":
@@ -285,6 +286,7 @@ import json, os, sys
 from pathlib import Path
 from datetime import datetime
 from playwright.sync_api import sync_playwright
+from runner_app.semantic_locator import resolve_step_locator
 
 STEPS = json.loads({json.dumps(steps_json)})
 CREDS = {{
@@ -297,20 +299,6 @@ BASE_URL = os.getenv("CMS_BASE_URL", "https://atmfrontqa2.coonecta.com.ec/Extrem
 
 EVIDENCE_DIR = Path(os.environ["CMS_RUNNER_EVIDENCE_DIR"])
 EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-
-def click_with_retry(frame, selector, max_retries=3):
-    for attempt in range(max_retries):
-        try:
-            btn = frame.locator(selector).first
-            if btn.count() > 0 and btn.is_visible():
-                btn.click(force=True)
-                frame.wait_for_timeout(1000)
-                return "clicked"
-        except Exception as e:
-            if attempt == max_retries - 1:
-                return f"retry_failed: {{e}}"
-            frame.wait_for_timeout(500)
-    return "retry_failed"
 
 def capturar(step_num, label, page):
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -328,19 +316,17 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={{"width": 1366, "height": 768}})
 
     # Login
-    page.goto(f"{{BASE_URL}}/#/Login", wait_until="networkidle", timeout=30000)
-    page.wait_for_timeout(2000)
+    page.goto(f"{{BASE_URL}}/#/Login", wait_until="domcontentloaded", timeout=30000)
     page.fill('input[placeholder="Usuario"]', CREDS.get("username", ""))
     page.fill('input[placeholder="Clave"]', CREDS.get("password", ""))
     page.fill('input[placeholder="Oficina"]', CREDS.get("office", ""))
     page.locator('button[type="submit"]').first.click()
-    page.wait_for_timeout(5000)
+    page.locator("#Sbar").wait_for(state="visible", timeout=30000)
 
     # Abrir modulo via searchbar
     if MODULE:
         page.fill("#Sbar", MODULE.upper())
-        page.click("button.searchB", force=True)
-        page.wait_for_timeout(3000)
+        page.click("button.searchB")
         frame_sel = f"iframe[name='iframe_{{MODULE.upper()}}']"
         try:
             page.wait_for_selector(frame_sel, timeout=15000)
@@ -359,32 +345,36 @@ with sync_playwright() as p:
     for i, step in enumerate(STEPS, 1):
         action = step.get("action", "click")
         selector = step.get("selector", "")
+        target = step.get("target")
         value = step.get("value")
         retry = step.get("retry_on_blur", False)
-        wait_ms = step.get("wait_after_ms", 500)
+        wait_ms = int(step.get("wait_after_ms", 0) or 0)
 
         try:
             if action == "fill":
                 if value:
-                    frame.fill(selector, value)
-                    results.append({{"step": i, "action": "fill", "selector": selector, "value": value, "status": "ok", "screenshot": capturar(i, "fill", page)}})
+                    locator = resolve_step_locator(frame, action=action, selector=selector, target=target)
+                    locator.fill(value)
+                    if wait_ms:
+                        frame.wait_for_timeout(wait_ms)
+                    results.append({{"step": i, "action": "fill", "selector": selector, "target": target, "value": value, "status": "ok", "screenshot": capturar(i, "fill", page)}})
                 else:
                     results.append({{"step": i, "action": "fill", "selector": selector, "status": "skipped", "reason": "sin valor"}})
 
             elif action == "click":
-                if retry:
-                    res = click_with_retry(frame, selector)
-                    status = "ok" if res == "clicked" else "failed"
-                else:
-                    frame.click(selector, force=True)
+                locator = resolve_step_locator(frame, action=action, selector=selector, target=target)
+                locator.click(timeout=15000)
+                if wait_ms:
                     frame.wait_for_timeout(wait_ms)
-                    status = "ok"
-                results.append({{"step": i, "action": "click", "selector": selector, "retry": retry, "status": status, "screenshot": capturar(i, "click", page)}})
+                results.append({{"step": i, "action": "click", "selector": selector, "target": target, "retry": retry, "status": "ok", "screenshot": capturar(i, "click", page)}})
 
             elif action == "select":
                 if value:
-                    frame.locator(selector).select_option(label=value)
-                    results.append({{"step": i, "action": "select", "selector": selector, "value": value, "status": "ok", "screenshot": capturar(i, "select", page)}})
+                    locator = resolve_step_locator(frame, action=action, selector=selector, target=target)
+                    locator.select_option(label=value)
+                    if wait_ms:
+                        frame.wait_for_timeout(wait_ms)
+                    results.append({{"step": i, "action": "select", "selector": selector, "target": target, "value": value, "status": "ok", "screenshot": capturar(i, "select", page)}})
                 else:
                     results.append({{"step": i, "action": "select", "selector": selector, "status": "skipped", "reason": "sin valor"}})
 
@@ -398,14 +388,9 @@ with sync_playwright() as p:
 
             elif action == "assert":
                 try:
-                    if selector:
-                        el = frame.locator(selector).first
-                        if el.count() > 0 and el.is_visible():
-                            results.append({{"step": i, "action": "assert", "selector": selector, "status": "ok", "screenshot": capturar(i, "assert", page)}})
-                        else:
-                            results.append({{"step": i, "action": "assert", "selector": selector, "status": "failed", "reason": "elemento no visible"}})
-                    else:
-                        results.append({{"step": i, "action": "assert", "status": "failed", "reason": "validacion automatica requerida", "screenshot": capturar(i, "assert", page)}})
+                    locator = resolve_step_locator(frame, action=action, selector=selector, target=target)
+                    locator.wait_for(state="visible", timeout=15000)
+                    results.append({{"step": i, "action": "assert", "selector": selector, "target": target, "status": "ok", "screenshot": capturar(i, "assert", page)}})
                 except Exception as e:
                     results.append({{"step": i, "action": "assert", "status": "failed", "reason": str(e)[:200]}})
 

@@ -12,6 +12,7 @@ from cms_automation.runner_app.execution_models import (
 )
 from cms_automation.runner_app.process_control import process_group_options
 from cms_automation.runner_app.step_executor import (
+    _generate_playwright_script,
     _normalize_step_execution_result,
     execute_steps_via_pytest,
 )
@@ -80,7 +81,20 @@ def test_step_executor_rejects_assertion_without_a_verified_selector():
 
     assert result["status"] == "AUTOMATION_ERROR"
     assert result["results"][0]["status"] == "failed"
-    assert result["results"][0]["reason"] == "selector de validacion requerido"
+    assert result["results"][0]["reason"] == "selector u objetivo de validacion requerido"
+
+
+def test_step_executor_accepts_semantic_target_as_verified_assertion():
+    result = _normalize_step_execution_result(
+        {
+            "status": "COMPLETO",
+            "results": [{"step": 1, "action": "assert", "status": "ok"}],
+        },
+        [{"action": "assert", "target": "Resultado final"}],
+    )
+
+    assert result["status"] == "COMPLETO"
+    assert result["results"][0]["status"] == "ok"
 
 
 def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypatch, tmp_path):
@@ -228,6 +242,10 @@ def test_step_request_rejects_unsafe_wait_and_base_url():
             {"action": "select", "selector": "#estado", "value": "   "},
             "valor obligatorio",
         ),
+        (
+            {"action": "click", "target": "Tarjeta 4232160000000001"},
+            "datos de prueba",
+        ),
     ],
 )
 def test_step_request_rejects_incomplete_browser_actions(step, expected_error):
@@ -239,6 +257,32 @@ def test_step_request_rejects_incomplete_browser_actions(step, expected_error):
                 username="qa-user", password="qa-password", office="0001"
             ),
         )
+
+
+def test_step_request_accepts_semantic_target_without_css_selector():
+    request = ExecuteStepsRequest(
+        steps=[{"action": "click", "target": "Solicitar"}],
+        module_code="CM02",
+        credentials=CredentialsRequest(
+            username="qa-user", password="qa-password", office="0001"
+        ),
+    )
+
+    assert request.steps[0].selector is None
+    assert request.steps[0].target == "Solicitar"
+
+
+def test_generated_script_resolves_semantic_locators_and_compiles():
+    script = _generate_playwright_script(
+        [{"action": "click", "target": "Solicitar"}],
+        "CM02",
+    )
+
+    compile(script, "generated_steps.py", "exec")
+    assert "resolve_step_locator" in script
+    assert 'target = step.get("target")' in script
+    assert "force=True" not in script
+    assert "page.wait_for_timeout(5000)" not in script
 
 
 def test_execution_requests_require_explicit_credentials():

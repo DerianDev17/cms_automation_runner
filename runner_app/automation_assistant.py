@@ -15,9 +15,9 @@ SELECTOR_ACTIONS = {"fill", "click", "select", "assert"}
 VALUE_ACTIONS = {"fill", "select"}
 
 
-def _review_warning(step: ActionStep, has_selector: bool, has_value: bool) -> str | None:
-    if step.action in SELECTOR_ACTIONS and not has_selector:
-        return "Define y aprueba un selector verificable"
+def _review_warning(step: ActionStep, has_locator: bool, has_value: bool) -> str | None:
+    if step.action in SELECTOR_ACTIONS and not has_locator:
+        return "Define un objetivo visible o aprueba un selector verificable"
     if step.action in VALUE_ACTIONS and not has_value:
         return "Define el valor o dato de prueba que utilizará este paso"
     return None
@@ -39,8 +39,10 @@ def build_automation_plan(
         )
         selector = learned_rule.selector if learned_rule else parsed_step.selector
         has_selector = bool(selector and selector.strip())
+        has_target = bool(parsed_step.target and parsed_step.target.strip())
+        has_locator = has_selector or has_target
         has_value = bool(parsed_step.value and parsed_step.value.strip())
-        warning = _review_warning(parsed_step, has_selector, has_value)
+        warning = _review_warning(parsed_step, has_locator, has_value)
 
         if learned_rule:
             source = "learned"
@@ -54,6 +56,9 @@ def build_automation_plan(
         elif has_selector:
             source = "catalog"
             confidence = 0.82
+        elif has_target:
+            source = "semantic"
+            confidence = 0.72
         else:
             source = "unknown"
             confidence = 0.1
@@ -63,6 +68,7 @@ def build_automation_plan(
                 index=index,
                 action=parsed_step.action,  # type: ignore[arg-type]
                 selector=selector,
+                target=parsed_step.target,
                 value=parsed_step.value,
                 frame_name=parsed_step.frame_name,
                 retry_on_blur=parsed_step.retry_on_blur,

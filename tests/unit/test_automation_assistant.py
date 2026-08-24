@@ -50,6 +50,35 @@ def test_catalog_selector_builds_a_ready_click_step(tmp_path):
     assert plan.steps[0].selector is not None
 
 
+def test_semantic_button_target_builds_ready_step_without_css_guess(tmp_path):
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM02",
+            description="Hacer clic en 'Solicitar'",
+        ),
+        _store(tmp_path),
+    )
+
+    assert plan.ready_to_execute is True
+    assert plan.steps[0].selector is None
+    assert plan.steps[0].target == "Solicitar"
+    assert plan.steps[0].source == "semantic"
+
+
+def test_ambiguous_validation_still_requires_review(tmp_path):
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM06",
+            description="Validar que los cambios se apliquen correctamente",
+        ),
+        _store(tmp_path),
+    )
+
+    assert plan.ready_to_execute is False
+    assert plan.steps[0].target is None
+    assert plan.steps[0].requires_review is True
+
+
 def test_approved_feedback_is_persisted_and_reused(tmp_path):
     memory_path = tmp_path / "runtime" / "assistant.json"
     store = AutomationLearningStore(memory_path)
@@ -167,8 +196,8 @@ def test_learning_generalizes_to_another_module_after_qa_consensus(tmp_path):
         store,
     )
 
-    assert before_consensus.ready_to_execute is False
-    assert before_consensus.steps[0].source == "unknown"
+    assert before_consensus.steps[0].selector is None
+    assert before_consensus.steps[0].source == "semantic"
     assert after_consensus.ready_to_execute is True
     assert after_consensus.steps[0].selector == "#guardar-configuracion"
     assert after_consensus.steps[0].source == "learned"
@@ -195,9 +224,8 @@ def test_learning_does_not_generalize_conflicting_module_selectors(tmp_path):
         store,
     )
 
-    assert plan.ready_to_execute is False
     assert plan.steps[0].selector is None
-    assert plan.steps[0].source == "unknown"
+    assert plan.steps[0].source == "semantic"
 
 
 def test_learning_keeps_legacy_rules_reusable_after_normalization_change(tmp_path):

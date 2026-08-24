@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -11,6 +12,7 @@ from .execution_history import ExecutionHistoryItem
 
 SELECTOR_ACTIONS = {"fill", "click", "select", "assert"}
 VALUE_ACTIONS = {"fill", "select"}
+SENSITIVE_TARGET_PATTERN = re.compile(r"\b\d{6,}\b")
 
 
 class CredentialsRequest(BaseModel):
@@ -62,16 +64,33 @@ class ParseStepsRequest(BaseModel):
 class ParsedStepRequest(BaseModel):
     action: Literal["fill", "click", "select", "navigate", "assert", "wait"]
     selector: str | None = Field(default=None, max_length=2_000)
+    target: str | None = Field(default=None, max_length=300)
     value: str | None = Field(default=None, max_length=4_000)
     frame_name: str | None = Field(default=None, max_length=128)
     retry_on_blur: bool = False
-    wait_after_ms: int = Field(default=500, ge=0, le=30_000)
+    wait_after_ms: int = Field(default=0, ge=0, le=30_000)
     description: str = Field(default="", max_length=1_000)
+
+    @field_validator("target")
+    @classmethod
+    def validate_semantic_target(cls, value: str | None) -> str | None:
+        normalized = (value or "").strip()
+        if not normalized:
+            return None
+        if SENSITIVE_TARGET_PATTERN.search(normalized):
+            raise ValueError(
+                "El objetivo semántico no puede contener datos de prueba"
+            )
+        return normalized
 
     @model_validator(mode="after")
     def validate_action_requirements(self) -> "ParsedStepRequest":
-        if self.action in SELECTOR_ACTIONS and not (self.selector or "").strip():
-            raise ValueError(f"La acción {self.action} requiere un selector obligatorio")
+        has_locator = bool((self.selector or "").strip() or self.target)
+        if self.action in SELECTOR_ACTIONS and not has_locator:
+            raise ValueError(
+                f"La acción {self.action} requiere un selector obligatorio "
+                "o un objetivo semántico"
+            )
         if self.action in VALUE_ACTIONS and not (self.value or "").strip():
             raise ValueError(f"La acción {self.action} requiere un valor obligatorio")
         if self.action != "wait":

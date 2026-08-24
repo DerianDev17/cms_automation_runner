@@ -9,7 +9,13 @@ from pydantic import BaseModel, Field, field_validator
 
 
 AutomationAction = Literal["fill", "click", "select", "navigate", "assert", "wait"]
-AutomationStepSource = Literal["deterministic", "catalog", "learned", "unknown"]
+AutomationStepSource = Literal[
+    "deterministic",
+    "catalog",
+    "semantic",
+    "learned",
+    "unknown",
+]
 SENSITIVE_NUMERIC_PATTERN = re.compile(r"\b\d{6,}\b")
 
 
@@ -31,10 +37,11 @@ class AutomationPlanStep(BaseModel):
     index: int = Field(ge=1)
     action: AutomationAction
     selector: str | None = None
+    target: str | None = Field(default=None, max_length=300)
     value: str | None = None
     frame_name: str | None = None
     retry_on_blur: bool = False
-    wait_after_ms: int = Field(default=500, ge=0, le=30_000)
+    wait_after_ms: int = Field(default=0, ge=0, le=30_000)
     description: str
     confidence: float = Field(ge=0, le=1)
     source: AutomationStepSource

@@ -93,3 +93,71 @@ def test_parse_single_line():
     steps = parse_description("Hacer clic en Buscar")
     assert len(steps) == 1
     assert steps[0].action == "click"
+
+
+@pytest.mark.parametrize(
+    ("description", "module_code", "action", "target", "value"),
+    [
+        (
+            "Ingresar al CMS y abrir el módulo CM35",
+            "CM35",
+            "navigate",
+            None,
+            "CM35",
+        ),
+        ("Hacer clic en 'Solicitar'", "CM02", "click", "Solicitar", None),
+        ("Guardar los cambios", "CM06", "click", "Guardar", None),
+        (
+            "Ingresar la cantidad de tarjetas innominadas a solicitar",
+            "CM70",
+            "fill",
+            "cantidad de tarjetas innominadas",
+            None,
+        ),
+        (
+            "Verificar que se muestre la pantalla Parámetros de Costos",
+            "CM35",
+            "assert",
+            "Parámetros de Costos",
+            None,
+        ),
+        (
+            "Seleccionar un canal específico",
+            "CM83",
+            "select",
+            "canal",
+            None,
+        ),
+        (
+            "Seleccionar la opción 'Detalles'",
+            "WS01",
+            "select",
+            None,
+            "Detalles",
+        ),
+    ],
+)
+def test_parse_semantic_targets_for_different_case_families(
+    description,
+    module_code,
+    action,
+    target,
+    value,
+):
+    step = parse_description(description, module_code)[0]
+
+    assert step.action == action
+    assert step.target == target
+    assert step.value == value
+
+
+def test_parse_navigation_supports_every_implemented_module():
+    from cms_automation.runner_app.module_catalog import MODULE_CATALOG
+
+    implemented_modules = [module for module in MODULE_CATALOG if module.test_path]
+
+    for module in implemented_modules:
+        step = parse_description(f"Abrir el módulo {module.code}", module.code)[0]
+        assert step.action == "navigate", module.code
+        assert step.value == module.code
+        assert step.frame_name == f"iframe_{module.code}"
