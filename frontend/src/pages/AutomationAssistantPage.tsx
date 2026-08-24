@@ -19,6 +19,7 @@ import type {
 const SOURCE_LABELS = {
   deterministic: 'Regla segura',
   catalog: 'Catálogo',
+  semantic: 'Objetivo visible',
   learned: 'Aprendido',
   unknown: 'Revisión',
 } as const;
@@ -33,7 +34,7 @@ const EMPTY_STATS: AutomationLearningStats = {
 function stepIsReady(step: AutomationPlanStep): boolean {
   if (step.requires_review) return false;
   if (step.action === 'navigate' || step.action === 'wait') return true;
-  if (!step.selector?.trim()) return false;
+  if (!step.selector?.trim() && !step.target?.trim()) return false;
   if ((step.action === 'fill' || step.action === 'select') && !step.value?.trim()) return false;
   return true;
 }
@@ -88,7 +89,7 @@ export default function AutomationAssistantPage() {
         steps: generated.steps.map((step) => {
           const previous = previousSteps.get(step.index);
           return previous && previous.action === step.action && previous.description === step.description
-            ? { ...step, value: previous.value }
+            ? { ...step, value: previous.value, target: previous.target }
             : step;
         }),
       };
@@ -96,7 +97,7 @@ export default function AutomationAssistantPage() {
       setMessage(
         generated.ready_to_execute
           ? 'Plan listo. Revisa los pasos antes de ejecutar.'
-          : `${generated.review_count} paso(s) necesitan selector o dato de prueba.`,
+          : `${generated.review_count} paso(s) necesitan objetivo, selector o dato de prueba.`,
       );
     } catch (error: unknown) {
       setMessage(`No se pudo generar el plan: ${getErrorMessage(error)}`);
@@ -139,7 +140,7 @@ export default function AutomationAssistantPage() {
 
   const executePlan = async () => {
     if (!plan || !allStepsReady) {
-      setMessage('Completa todos los selectores y valores antes de ejecutar.');
+      setMessage('Completa todos los objetivos, selectores y valores antes de ejecutar.');
       return;
     }
     if (credentialError) {
@@ -152,9 +153,10 @@ export default function AutomationAssistantPage() {
       const execution = await api.steps.execute({
         module_code: moduleCode,
         credentials,
-        steps: plan.steps.map(({ action, selector, value, frame_name, retry_on_blur, wait_after_ms, description: stepDescription }) => ({
+        steps: plan.steps.map(({ action, selector, target, value, frame_name, retry_on_blur, wait_after_ms, description: stepDescription }) => ({
           action,
           selector,
+          target,
           value,
           frame_name,
           retry_on_blur,
@@ -226,7 +228,7 @@ export default function AutomationAssistantPage() {
             onChange={(event) => setDescription(event.target.value)}
             rows={8}
             className={`${EXECUTION_INPUT_CLASS} resize-y leading-6`}
-            placeholder={'1. Ingresar al módulo CM35\n2. Hacer clic en Buscar\n3. Validar que se muestre el resultado final'}
+            placeholder={`1. Ingresar al módulo ${moduleCode}\n2. Hacer clic en Buscar\n3. Validar que se muestre el resultado final`}
             aria-label="Descripción del caso de prueba"
           />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -285,20 +287,49 @@ export default function AutomationAssistantPage() {
                     </span>
                   </div>
                   <p className="text-sm leading-5 text-[var(--color-text-secondary)]">{step.description}</p>
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-3 md:grid-cols-3">
                     <label className="space-y-1">
                       <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--color-text-muted)]">Selector</span>
                       <input
                         value={step.selector ?? ''}
-                        onChange={(event) => updateStep(step.index, {
-                          selector: event.target.value,
-                          source: 'unknown',
-                          confidence: 0.1,
-                          requires_review: true,
-                          warning: 'Aprueba este selector antes de habilitar la ejecución.',
-                        })}
+                        onChange={(event) => {
+                          const selector = event.target.value;
+                          const usesSemanticTarget = !selector.trim() && Boolean(step.target?.trim());
+                          const missingValue = (step.action === 'fill' || step.action === 'select') && !step.value?.trim();
+                          updateStep(step.index, {
+                            selector,
+                            source: usesSemanticTarget ? 'semantic' : 'unknown',
+                            confidence: usesSemanticTarget ? 0.72 : 0.1,
+                            requires_review: usesSemanticTarget ? missingValue : true,
+                            warning: usesSemanticTarget
+                              ? (missingValue ? 'Define el valor o dato de prueba que utilizará este paso.' : undefined)
+                              : 'Aprueba este selector antes de habilitar la ejecución.',
+                          });
+                        }}
                         className={EXECUTION_INPUT_CLASS}
                         placeholder="Ej. #resultado-final"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--color-text-muted)]">Objetivo visible</span>
+                      <input
+                        value={step.target ?? ''}
+                        onChange={(event) => {
+                          const target = event.target.value;
+                          const hasLocator = Boolean(step.selector?.trim() || target.trim());
+                          const missingValue = (step.action === 'fill' || step.action === 'select') && !step.value?.trim();
+                          updateStep(step.index, {
+                            target,
+                            source: step.selector?.trim() ? step.source : (target.trim() ? 'semantic' : 'unknown'),
+                            confidence: step.selector?.trim() ? step.confidence : (target.trim() ? 0.72 : 0.1),
+                            requires_review: !hasLocator || missingValue,
+                            warning: !hasLocator
+                              ? 'Define un objetivo visible o aprueba un selector verificable.'
+                              : (missingValue ? 'Define el valor o dato de prueba que utilizará este paso.' : undefined),
+                          });
+                        }}
+                        className={EXECUTION_INPUT_CLASS}
+                        placeholder="Ej. Solicitar"
                       />
                     </label>
                     <label className="space-y-1">

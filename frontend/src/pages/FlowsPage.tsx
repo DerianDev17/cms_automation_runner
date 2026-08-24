@@ -148,7 +148,7 @@ function FlowsContent({ flowId }: { flowId?: string }) {
       if (result.results) {
         result.results.forEach((r) => {
           const statusIcon = r.status === 'ok' ? 'OK' : 'FAIL';
-          setLog((prev) => [...prev, `  [${statusIcon}] Step ${r.step}: ${r.action} ${r.selector || ''} — ${r.error || r.reason || ''}`]);
+          setLog((prev) => [...prev, `  [${statusIcon}] Step ${r.step}: ${r.action} ${r.selector || r.target || ''} — ${r.error || r.reason || ''}`]);
         });
       }
       setLog((prev) => [...prev, `=== Fin ejecucion pasos: ${result.status} ===`]);
@@ -557,7 +557,7 @@ function FlowsContent({ flowId }: { flowId?: string }) {
                   s.action === 'wait' ? 'bg-gray-500/20 text-gray-400' :
                   'bg-cyan-500/20 text-cyan-400'
                 }`}>{s.action}</span>
-                <span className="text-[var(--color-text-secondary)] truncate flex-1">{s.selector || s.description}</span>
+                <span className="text-[var(--color-text-secondary)] truncate flex-1">{s.selector || s.target || s.description}</span>
                 {s.value && <span className="text-[var(--color-accent)]">{s.value}</span>}
                 {s.retry_on_blur && <span className="text-[10px] text-amber-400">↻retry</span>}
               </div>

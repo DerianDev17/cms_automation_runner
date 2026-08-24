@@ -139,6 +139,7 @@ export interface DataUploadResponse {
 export interface ParsedStep {
   action: string;
   selector: string | null;
+  target: string | null;
   value: string | null;
   frame_name: string | null;
   retry_on_blur: boolean;
@@ -156,6 +157,7 @@ export interface StepExecutionItem {
   status: string;
   action: string;
   selector?: string | null;
+  target?: string | null;
   screenshot?: string;
   error?: string;
   reason?: string;
@@ -202,7 +204,7 @@ export interface ExcelPreviewResponse {
   cases: ExcelPreviewCase[];
 }
 
-export type AutomationStepSource = 'deterministic' | 'catalog' | 'learned' | 'unknown';
+export type AutomationStepSource = 'deterministic' | 'catalog' | 'semantic' | 'learned' | 'unknown';
 
 export interface AutomationPlanStep extends ParsedStep {
   index: number;
