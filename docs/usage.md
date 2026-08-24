@@ -101,6 +101,20 @@ Crea la carpeta `tests/data/` y ajusta los números de tarjeta a los que existan
 
 ## 2. Ejecutar pruebas
 
+### Protección de flujos transaccionales
+
+Los casos que solicitan, entregan, suspenden, renuevan, emiten, activan,
+desbloquean o reponen tarjetas se omiten por defecto cuando se ejecutan contra
+el CMS real.
+Para habilitarlos en QA se requieren ambas condiciones:
+
+1. Definir `CMS_ALLOW_MUTATIONS=1` únicamente durante la ejecución autorizada.
+2. Proporcionar datos QA explícitos mediante `TEST_CARDS`, `TEST_CLIENTS` u
+   otras variables requeridas por el módulo.
+
+La opción no debe habilitarse de forma permanente ni usarse con datos de
+producción.
+
 ### 2.1 Comandos básicos
 
 Desde la raíz del proyecto:

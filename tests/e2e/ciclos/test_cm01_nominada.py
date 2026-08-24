@@ -1,5 +1,11 @@
-from cms_automation.pages.ciclos.ciclo_tarjeta import cm01_solicitud_tarjeta_nominada
 from pathlib import Path
+
+import pytest
+
+from cms_automation.pages.ciclos.ciclo_tarjeta import cm01_solicitud_tarjeta_nominada
+
+
+pytestmark = pytest.mark.cm01
 
 
 def test_cm01_nominada(page, login):

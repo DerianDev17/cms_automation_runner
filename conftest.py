@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 from playwright.sync_api import BrowserContext, Page
 
 from cms_automation.utils.evidence import resolve_evidence_root
+from cms_automation.utils.execution_policy import mutation_guard_reason
 
 
 def _load_yaml(path: Path) -> dict:
@@ -103,6 +104,18 @@ def cms_preflight(config: dict) -> None:
     )
     if not ok:
         pytest.skip(f"CMS no disponible en {config['base_url']}: {reason}")
+
+
+@pytest.fixture(autouse=True)
+def cms_mutation_guard(request) -> None:
+    """Bloquea flujos que cambian estado salvo habilitacion QA explicita."""
+    marker_names = {marker.name for marker in request.node.iter_markers()}
+    reason = mutation_guard_reason(
+        marker_names,
+        os.getenv("CMS_ALLOW_MUTATIONS", ""),
+    )
+    if reason:
+        pytest.skip(reason)
 
 
 # ----------------- Lanzamiento del browser -----------------
