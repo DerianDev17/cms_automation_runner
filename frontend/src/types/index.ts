@@ -204,7 +204,7 @@ export interface ExcelPreviewResponse {
   cases: ExcelPreviewCase[];
 }
 
-export type AutomationStepSource = 'deterministic' | 'catalog' | 'semantic' | 'learned' | 'unknown';
+export type AutomationStepSource = 'deterministic' | 'catalog' | 'semantic' | 'learned' | 'manual' | 'unknown';
 
 export interface AutomationPlanStep extends ParsedStep {
   index: number;

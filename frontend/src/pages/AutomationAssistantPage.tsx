@@ -21,6 +21,7 @@ const SOURCE_LABELS = {
   catalog: 'Catálogo',
   semantic: 'Objetivo visible',
   learned: 'Aprendido',
+  manual: 'Paso manual',
   unknown: 'Revisión',
 } as const;
 
@@ -33,7 +34,8 @@ const EMPTY_STATS: AutomationLearningStats = {
 
 function stepIsReady(step: AutomationPlanStep): boolean {
   if (step.requires_review) return false;
-  if (step.action === 'navigate' || step.action === 'wait') return true;
+  if (step.action === 'navigate' || step.action === 'wait' || step.action === 'capture') return true;
+  if (step.action === 'manual') return false;
   if (!step.selector?.trim() && !step.target?.trim()) return false;
   if ((step.action === 'fill' || step.action === 'select') && !step.value?.trim()) return false;
   return true;

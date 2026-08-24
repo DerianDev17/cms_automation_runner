@@ -62,7 +62,16 @@ class ParseStepsRequest(BaseModel):
 
 
 class ParsedStepRequest(BaseModel):
-    action: Literal["fill", "click", "select", "navigate", "assert", "wait"]
+    action: Literal[
+        "fill",
+        "click",
+        "select",
+        "navigate",
+        "assert",
+        "wait",
+        "capture",
+        "manual",
+    ]
     selector: str | None = Field(default=None, max_length=2_000)
     target: str | None = Field(default=None, max_length=300)
     value: str | None = Field(default=None, max_length=4_000)

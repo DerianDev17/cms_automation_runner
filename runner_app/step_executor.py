@@ -237,6 +237,10 @@ def _normalize_step_result(item: object, expected_step: dict | None = None) -> d
     expected_action = str((expected_step or {}).get("action", action)).lower()
     expected_selector = (expected_step or {}).get("selector")
     expected_target = (expected_step or {}).get("target")
+    if expected_action == "manual":
+        result["status"] = "failed"
+        result["reason"] = "paso manual requiere definición específica"
+        return result
     if expected_action == "assert" and not (expected_selector or expected_target):
         result["status"] = "failed"
         result["reason"] = "selector u objetivo de validacion requerido"
@@ -385,6 +389,12 @@ with sync_playwright() as p:
                 ms = int(value or 2000)
                 frame.wait_for_timeout(ms)
                 results.append({{"step": i, "action": "wait", "ms": ms, "status": "ok", "screenshot": capturar(i, "wait", page)}})
+
+            elif action == "capture":
+                results.append({{"step": i, "action": "capture", "status": "ok", "screenshot": capturar(i, "capture", page)}})
+
+            elif action == "manual":
+                results.append({{"step": i, "action": "manual", "status": "failed", "reason": "paso manual requiere definición específica", "screenshot": capturar(i, "manual", page)}})
 
             elif action == "assert":
                 try:

@@ -79,6 +79,35 @@ def test_ambiguous_validation_still_requires_review(tmp_path):
     assert plan.steps[0].requires_review is True
 
 
+def test_manual_or_conditional_step_is_explicitly_blocked(tmp_path):
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM10",
+            description="Opcional: coordinar la entrega del archivo por SFTP",
+        ),
+        _store(tmp_path),
+    )
+
+    assert plan.ready_to_execute is False
+    assert plan.steps[0].action == "manual"
+    assert plan.steps[0].source == "manual"
+    assert "manual" in (plan.steps[0].warning or "").lower()
+
+
+def test_capture_step_is_deterministic_and_ready(tmp_path):
+    plan = build_automation_plan(
+        AutomationPlanRequest(
+            module_code="CM35",
+            description="Capturar la vista final como evidencia",
+        ),
+        _store(tmp_path),
+    )
+
+    assert plan.ready_to_execute is True
+    assert plan.steps[0].action == "capture"
+    assert plan.steps[0].source == "deterministic"
+
+
 def test_approved_feedback_is_persisted_and_reused(tmp_path):
     memory_path = tmp_path / "runtime" / "assistant.json"
     store = AutomationLearningStore(memory_path)

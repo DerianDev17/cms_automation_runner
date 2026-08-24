@@ -8,12 +8,22 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 
-AutomationAction = Literal["fill", "click", "select", "navigate", "assert", "wait"]
+AutomationAction = Literal[
+    "fill",
+    "click",
+    "select",
+    "navigate",
+    "assert",
+    "wait",
+    "capture",
+    "manual",
+]
 AutomationStepSource = Literal[
     "deterministic",
     "catalog",
     "semantic",
     "learned",
+    "manual",
     "unknown",
 ]
 SENSITIVE_NUMERIC_PATTERN = re.compile(r"\b\d{6,}\b")

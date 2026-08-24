@@ -16,6 +16,8 @@ VALUE_ACTIONS = {"fill", "select"}
 
 
 def _review_warning(step: ActionStep, has_locator: bool, has_value: bool) -> str | None:
+    if step.action == "manual":
+        return "Este paso es manual, condicional o externo; defínelo antes de ejecutar"
     if step.action in SELECTOR_ACTIONS and not has_locator:
         return "Define un objetivo visible o aprueba un selector verificable"
     if step.action in VALUE_ACTIONS and not has_value:
@@ -50,9 +52,12 @@ def build_automation_plan(
                 0.99,
                 0.9 + (learned_rule.approvals * 0.03) - (learned_rule.rejections * 0.08),
             )
-        elif parsed_step.action in {"navigate", "wait"}:
+        elif parsed_step.action in {"navigate", "wait", "capture"}:
             source = "deterministic"
             confidence = 0.98
+        elif parsed_step.action == "manual":
+            source = "manual"
+            confidence = 1.0
         elif has_selector:
             source = "catalog"
             confidence = 0.82

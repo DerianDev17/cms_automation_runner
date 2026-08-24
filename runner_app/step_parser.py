@@ -10,7 +10,7 @@ from typing import ClassVar
 
 @dataclass
 class ActionStep:
-    action: str          # fill | click | select | navigate | assert | wait
+    action: str  # fill | click | select | navigate | assert | wait | capture | manual
     selector: str | None = None
     target: str | None = None
     value: str | None = None
@@ -248,6 +248,18 @@ def _detect_action(step_text: str) -> tuple[str, str | None]:
     if is_module_navigation:
         return ("navigate", None)
 
+    if lower.startswith(("capturar", "tomar captura", "guardar evidencia")):
+        return ("capture", None)
+
+    is_manual_instruction = (
+        lower.startswith(("nota:", "opcional:", "si es necesario"))
+        or "segun el caso" in lower
+        or "segun corresponda" in lower
+        or "sftp" in lower
+    )
+    if is_manual_instruction:
+        return ("manual", None)
+
     for kw in FILL_KEYWORDS:
         if kw in lower:
             return ("fill", _extract_value(step_text))
@@ -293,7 +305,7 @@ def _detect_action(step_text: str) -> tuple[str, str | None]:
         if re.search(rf"\b{re.escape(name)}\b", lower):
             return ("click", None)
 
-    return ("click", None)
+    return ("manual", None)
 
 
 def _map_element_name(step_text: str) -> str | None:

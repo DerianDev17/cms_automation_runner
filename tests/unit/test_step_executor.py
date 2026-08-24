@@ -97,6 +97,32 @@ def test_step_executor_accepts_semantic_target_as_verified_assertion():
     assert result["results"][0]["status"] == "ok"
 
 
+def test_step_executor_accepts_completed_capture_without_selector():
+    result = _normalize_step_execution_result(
+        {
+            "status": "COMPLETO",
+            "results": [{"step": 1, "action": "capture", "status": "ok"}],
+        },
+        [{"action": "capture"}],
+    )
+
+    assert result["status"] == "COMPLETO"
+
+
+def test_step_executor_never_approves_a_manual_step():
+    result = _normalize_step_execution_result(
+        {
+            "status": "COMPLETO",
+            "results": [{"step": 1, "action": "manual", "status": "ok"}],
+        },
+        [{"action": "manual"}],
+    )
+
+    assert result["status"] == "AUTOMATION_ERROR"
+    assert result["results"][0]["status"] == "failed"
+    assert "manual" in result["results"][0]["reason"]
+
+
 def test_step_executor_keeps_credentials_out_of_script_and_masks_errors(monkeypatch, tmp_path):
     captured: dict = {}
     password = 'secret-"value"'
@@ -281,6 +307,8 @@ def test_generated_script_resolves_semantic_locators_and_compiles():
     compile(script, "generated_steps.py", "exec")
     assert "resolve_step_locator" in script
     assert 'target = step.get("target")' in script
+    assert 'elif action == "capture"' in script
+    assert 'elif action == "manual"' in script
     assert "force=True" not in script
     assert "page.wait_for_timeout(5000)" not in script
 

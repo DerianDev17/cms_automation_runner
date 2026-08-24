@@ -135,6 +135,27 @@ def test_parse_single_line():
             None,
             "Detalles",
         ),
+        (
+            "Capturar la vista final como evidencia",
+            "CM35",
+            "capture",
+            None,
+            None,
+        ),
+        (
+            "Nota: el rango de vencimiento tiene prioridad",
+            "CM18",
+            "manual",
+            None,
+            None,
+        ),
+        (
+            "Realizar las modificaciones según el caso",
+            "CM06",
+            "manual",
+            None,
+            None,
+        ),
     ],
 )
 def test_parse_semantic_targets_for_different_case_families(
@@ -161,3 +182,11 @@ def test_parse_navigation_supports_every_implemented_module():
         assert step.action == "navigate", module.code
         assert step.value == module.code
         assert step.frame_name == f"iframe_{module.code}"
+
+
+def test_unrecognized_instruction_is_manual_instead_of_guessing_a_click():
+    step = parse_description("Coordinar la aprobación externa", "CM10")[0]
+
+    assert step.action == "manual"
+    assert step.selector is None
+    assert step.target is None
