@@ -14,5 +14,6 @@ def test_cm22_reporte_tarjetas_por_procesos(page, login):
     menu = login()
     cm22 = CM22ProcesosPage(page)
     cm22.open_from_menu(menu)
-    cm22.run_and_capture()
+    result = cm22.run_and_capture()
+    assert result["success"]
     cm22.validar_resultados()

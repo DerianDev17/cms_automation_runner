@@ -8,14 +8,16 @@ from playwright.sync_api import Page, expect
 import csv
 from pathlib import Path
 
+from cms_automation.pages.base_webforms_page import BaseWebFormsPage
 from cms_automation.utils.evidence import capture_screenshot, timestamped_filename
+from utils.exceptions import ReportGenerationError
 
 
-class CM46LotesPendientesPage:
+class CM46LotesPendientesPage(BaseWebFormsPage):
     """Modela la pantalla CM46 – Reporte de Lotes Pendientes."""
 
     def __init__(self, page: Page) -> None:
-        self.page = page
+        super().__init__(page)
 
     def open_from_menu(self, menu_page) -> None:
         menu_page.open_cm46()
@@ -57,7 +59,11 @@ class CM46LotesPendientesPage:
             # puede que no existan filas y se muestre un mensaje
             pass
 
-    def generar_y_capturar(self, screenshot_report: str = "screenshot_cm46_report.png", screenshot_result: str = "screenshot_cm46_result.png") -> None:
+    @staticmethod
+    def _is_empty_result(body_text: str) -> bool:
+        return "no existen tarjetas pendientes" in (body_text or "").casefold()
+
+    def generar_y_capturar(self) -> dict[str, object]:
         """Genera el reporte e intenta capturar el PDF; si no hay lotes pendientes, captura la pantalla con el mensaje.
 
         Maneja ambos casos:
@@ -86,23 +92,26 @@ class CM46LotesPendientesPage:
                 capture_screenshot(self.page, timestamped_filename("cm46_error"))
                 raise
 
-        with self.page.expect_popup() as popup_info:
-            imprimir.click()
-        report = popup_info.value
-        report.wait_for_load_state("load")
-        report.wait_for_timeout(1_000)
-        try:
-            capture_screenshot(report, timestamped_filename("cm46_popup"))
-        except Exception:
-            pass
-        report.close()
-
-        self.page.bring_to_front()
-        self.page.wait_for_timeout(500)
-        try:
-            capture_screenshot(self.page, timestamped_filename("cm46_result"))
-        except Exception:
-            pass
+        report_path = self.click_and_capture_popup(
+            imprimir,
+            "CM46",
+            "reporte",
+            timeout=5_000,
+            optional=True,
+        )
+        result_path = self.capture_evidence("CM46", "resultado")
+        body_text = frame.locator("body").inner_text()
+        empty = self._is_empty_result(body_text)
+        if report_path is None and not empty:
+            raise ReportGenerationError(
+                "CM46 no abrio el reporte ni mostro un estado vacio reconocido"
+            )
+        return {
+            "success": True,
+            "empty": empty,
+            "report_screenshot": report_path,
+            "result_screenshot": result_path,
+        }
 
     def load_cards_from_csv(self, csv_path: str | None = None) -> list:
         if csv_path is None:

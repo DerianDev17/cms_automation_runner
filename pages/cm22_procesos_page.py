@@ -6,16 +6,17 @@ renovación, reposición, etc.)【547172095933312†L221-L224】.
 
 from playwright.sync_api import Page
 
-from cms_automation.utils.evidence import capture_screenshot, timestamped_filename
+from cms_automation.pages.base_webforms_page import BaseWebFormsPage
 from cms_automation.utils.test_data import DataUnavailable, require_select_option
+from utils.exceptions import ReportGenerationError
 from utils.selectors import get_iframe_selector
 
 
-class CM22ProcesosPage:
+class CM22ProcesosPage(BaseWebFormsPage):
     """Modela la pantalla CM22 – Reporte de Tarjetas por Procesos."""
 
     def __init__(self, page: Page) -> None:
-        self.page = page
+        super().__init__(page)
 
     def open_from_menu(self, menu_page) -> None:
         menu_page.open_cm22()
@@ -62,45 +63,43 @@ class CM22ProcesosPage:
             except Exception:
                 pass
 
-    def imprimir_y_capturar_report(self, screenshot_report_path: str = "screenshot_cm22_report.png", screenshot_result_path: str = "screenshot_cm22_result.png") -> None:
-        """Genera el reporte (Aceptar/Imprimir) y captura el popup PDF y la vista final con 'Fin del Reporte'."""
+    @staticmethod
+    def _is_empty_result(body_text: str) -> bool:
+        return "no existen movimientos registrados" in (body_text or "").casefold()
+
+    def imprimir_y_capturar_report(self) -> dict[str, object]:
+        """Captura el reporte o reconoce el estado valido sin movimientos."""
         frame = self._get_frame()
 
         btn = frame.locator("#ctl00_maincontent_BtnImprimir")
         btn.wait_for(state="visible", timeout=30_000)
-        with self.page.expect_popup() as popup_info:
-            btn.click()
-
-        try:
-            report = popup_info.value
-            report.wait_for_load_state("load")
-            report.wait_for_timeout(1_000)
-            try:
-                report.screenshot(path=capture_screenshot(report, timestamped_filename("cm22_report")), full_page=True)
-            except Exception:
-                pass
-            report.close()
-        except Exception:
-            pass
-
-        self.page.bring_to_front()
-
-        try:
-            frame.wait_for_selector("text=Fin del Reporte", timeout=30_000)
-        except Exception:
-            pass
-
-        self.page.wait_for_timeout(1_000)
-        try:
-            capture_screenshot(self.page, timestamped_filename("cm22_result"))
-        except Exception:
-            pass
+        report_path = self.click_and_capture_popup(
+            btn,
+            "CM22",
+            "reporte",
+            timeout=5_000,
+            optional=True,
+        )
+        result_path = self.capture_evidence("CM22", "resultado")
+        body_text = frame.locator("body").inner_text()
+        empty = self._is_empty_result(body_text)
+        if report_path is None and not empty:
+            raise ReportGenerationError(
+                "CM22 no abrio el reporte ni mostro un estado vacio reconocido"
+            )
+        return {
+            "success": True,
+            "empty": empty,
+            "report_screenshot": report_path,
+            "result_screenshot": result_path,
+        }
 
     def validar_resultados(self, min_rows: int = 1) -> None:
         """Valida que la tabla de resultados dentro del frame tenga al menos `min_rows` filas."""
         frame = self._get_frame()
+        if self._is_empty_result(frame.locator("body").inner_text()):
+            return
         rows = frame.locator("table tr")
-        frame.wait_for_timeout(500)
         count = rows.count()
         assert count >= min_rows, f"Se esperaban al menos {min_rows} filas, pero se encontraron {count}"
 
@@ -108,8 +107,8 @@ class CM22ProcesosPage:
         """No se encontraron campos de fecha en CM22. Método mantenido por compatibilidad."""
         pass
 
-    def run_and_capture(self, proceso: str | None = None, days: int = 15) -> None:
+    def run_and_capture(self, proceso: str | None = None, days: int = 15) -> dict[str, object]:
         """Conveniencia: seleccionar proceso (opcional), marcar detallado e imprimir/capturar."""
         self.seleccionar_proceso(proceso)
         self.seleccionar_detallado()
-        self.imprimir_y_capturar_report()
+        return self.imprimir_y_capturar_report()
